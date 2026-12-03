@@ -13,7 +13,7 @@ tuned for model quality.
 - Training defaults to `torch.set_num_threads(4)`.
 
 The measured forward+backward rate for the default model on this machine is
-about **30-35k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
+about **25-35k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
 
 ## Setup
 
@@ -155,9 +155,9 @@ uv run python -m src.bench \
   --temperature 0.8
 ```
 
-On the T480, sequential decode runs at roughly 400 tok/s (about 2.5 ms/token).
-This is much slower than batched training throughput because generation is one
-forward pass per character.
+On the T480, sequential decode runs at roughly 300-400 tok/s (about 2.5-3.2
+ms/token). This is much slower than batched training throughput because
+generation is one forward pass per character.
 
 ## Throughput benchmark
 
