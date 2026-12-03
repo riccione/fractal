@@ -335,7 +335,7 @@ def save_checkpoint(
             "itos": tokenizer.itos,
             "step": step,
             "history": history,
-            "torch_version": torch.__version__,
+            "torch_version": str(torch.__version__),
         },
         path,
     )

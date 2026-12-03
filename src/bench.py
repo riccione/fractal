@@ -109,7 +109,7 @@ def run(args: argparse.Namespace) -> None:
         "host": socket.gethostname(),
         "platform": platform.platform(),
         "python": platform.python_version(),
-        "torch": torch.__version__,
+        "torch": str(torch.__version__),
         "device": "cpu",
         "cuda_available": torch.cuda.is_available(),
         "threads": torch.get_num_threads(),
