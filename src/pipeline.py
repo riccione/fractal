@@ -9,6 +9,7 @@ config together, and samples from a prompt.
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
 import time
 import urllib.error
@@ -18,8 +19,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -85,7 +86,8 @@ class CausalSelfAttention(nn.Module):
             torch.ones(config.block_size, config.block_size, dtype=torch.bool)
         )
         self.register_buffer(
-            "mask", mask.view(1, 1, config.block_size, config.block_size),
+            "mask",
+            mask.view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
 
@@ -168,7 +170,7 @@ class GPT(nn.Module):
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        batch, steps = idx.shape
+        _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
         positions = torch.arange(steps, device=idx.device)
@@ -179,9 +181,7 @@ class GPT(nn.Module):
         logits = self.lm_head(x)
         loss = None
         if targets is not None:
-            loss = F.cross_entropy(
-                logits.view(-1, logits.size(-1)), targets.view(-1)
-            )
+            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
         return logits, loss
 
     @torch.no_grad()
@@ -243,8 +243,11 @@ def fetch_slice(path: Path = DEFAULT_DATA_PATH, nbytes: int = SLICE_BYTES) -> st
     return text
 
 
-def extract_stories(text: str, limit: int) -> list[str]:
-    """Split on the dataset separator and drop an incomplete trailing story."""
+def extract_stories(text: str, limit: int | None = None) -> list[str]:
+    """Split on the dataset separator and drop an incomplete trailing story.
+
+    If limit is None, return every complete story in the slice.
+    """
     if text.endswith(DATASET_SEPARATOR):
         complete = text
     elif DATASET_SEPARATOR in text:
@@ -254,6 +257,8 @@ def extract_stories(text: str, limit: int) -> list[str]:
 
     stories = [part.strip() for part in complete.split(DATASET_SEPARATOR)]
     stories = [story for story in stories if story]
+    if limit is None:
+        return stories
     if len(stories) < limit:
         raise RuntimeError(
             f"slice contains {len(stories):,} complete stories, need {limit:,}; "
@@ -267,7 +272,7 @@ def split_stories(
 ) -> tuple[list[str], list[str]]:
     if not 0.0 < val_fraction < 1.0:
         raise ValueError("val_fraction must be between 0 and 1")
-    n_val = max(1, int(round(len(stories) * val_fraction)))
+    n_val = max(1, round(len(stories) * val_fraction))
     n_val = min(n_val, len(stories) - 1)
     return list(stories[:-n_val]), list(stories[-n_val:])
 
@@ -302,8 +307,7 @@ def make_eval_batches(
 ) -> list[Batch]:
     generator = torch.Generator().manual_seed(seed)
     return [
-        get_batch(data, batch_size, block_size, generator)
-        for _ in range(n_batches)
+        get_batch(data, batch_size, block_size, generator) for _ in range(n_batches)
     ]
 
 
@@ -507,9 +511,7 @@ def run(args: argparse.Namespace) -> None:
         if step == args.steps:
             break
 
-        x, y = get_batch(
-            train_data, args.batch, config.block_size, train_generator
-        )
+        x, y = get_batch(train_data, args.batch, config.block_size, train_generator)
         _, loss = model(x, y)
         if loss is None:
             raise RuntimeError("model returned no loss")
@@ -542,7 +544,7 @@ def run(args: argparse.Namespace) -> None:
 
     train_losses = [record["train_loss"] for record in history]
     monotonic = all(
-        later < earlier for earlier, later in zip(train_losses, train_losses[1:])
+        later < earlier for earlier, later in itertools.pairwise(train_losses)
     )
     final = history[-1]
     print("\nsummary:", flush=True)
