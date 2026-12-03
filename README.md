@@ -13,7 +13,7 @@ tuned for model quality.
 - Training defaults to `torch.set_num_threads(4)`.
 
 The measured forward+backward rate for the default model on this machine is
-about **34.6k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
+about **30-35k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
 
 ## Setup
 
@@ -107,29 +107,93 @@ See all options with:
 uv run python -m src.pipeline --help
 ```
 
-## Throughput benchmark
+## Evaluating a checkpoint
 
-The benchmark measures forward+backward `tok/s` and `ms/step` on random token
-batches with the same model configuration. The default `--vocab-size 79` matches
-the 2000-story slice. It warms up for 5 steps and times 20 steps by default:
+`src/evaluate.py` loads the weights, config, and tokenizer from a checkpoint,
+recomputes train/val loss on the original split, and optionally evaluates an
+unseen test split from the rest of the cached slice:
 
 ```bash
-uv run python -m src.bench
+uv run python -m src.evaluate \
+  --checkpoint checkpoints/model.pt \
+  --test-stories 500
 ```
 
-Each run writes a timestamped report to `reports/bench_YYYYmmdd-HHMMSS.json`
-containing the model config, parameter count, thread count, torch version, host,
-git commit, timings, and the command used. Reports are tracked in git so runs
-can be compared later.
+It prints loss, perplexity, and bits-per-character for each split, generates
+three samples, and writes `reports/eval_YYYYmmdd-HHMMSS.json`. With the default
+2000-story split, batch 16, 20 eval batches, and seed 1337, the train/val
+numbers should match the logged final metrics exactly; the report includes the
+delta.
+
+The test split uses stories after the first 2000 that contain only characters
+in the checkpoint vocab. Stories with unseen characters are skipped because a
+character-level model cannot encode them. The report records how many test
+stories were requested, available, and used.
+
+## Trying inference
+
+Fast sample-only mode (no data fetch or loss evaluation):
+
+```bash
+uv run python -m src.evaluate \
+  --checkpoint checkpoints/model.pt \
+  --sample-only \
+  --prompt "Once upon a time" \
+  --gen-tokens 200 \
+  --temperature 0.8 \
+  --samples 3
+```
+
+Or benchmark sequential decoding:
+
+```bash
+uv run python -m src.bench \
+  --checkpoint checkpoints/model.pt \
+  --mode generate \
+  --prompt "Once upon a time" \
+  --gen-tokens 100 \
+  --temperature 0.8
+```
+
+On the T480, sequential decode runs at roughly 400 tok/s (about 2.5 ms/token).
+This is much slower than batched training throughput because generation is one
+forward pass per character.
+
+## Throughput benchmark
+
+The benchmark has three modes:
+
+- `train`: forward+backward on random batches (the original throughput gate).
+- `inference`: forward-only on random batches.
+- `generate`: sequential decoding from a prompt, including the sample.
+
+```bash
+# Architecture-only run with random weights.
+uv run python -m src.bench --mode train
+
+# Load the trained checkpoint (config, weights, and tokenizer).
+uv run python -m src.bench --checkpoint checkpoints/model.pt --mode train
+uv run python -m src.bench --checkpoint checkpoints/model.pt --mode inference --batch 16
+uv run python -m src.bench --checkpoint checkpoints/model.pt --mode generate --gen-tokens 100
+```
+
+`--checkpoint` ignores the architecture flags and uses the checkpoint config.
+Train and inference modes warm up for 5 steps and time 20 steps by default;
+generate mode warms up with 3 x 8 tokens and times `--gen-tokens` decodes.
+
+Each run writes `reports/bench_YYYYmmdd-HHMMSS.json` with the mode, config,
+parameter count, thread count, torch version, host, git commit, checkpoint,
+timings, and the generated sample in generate mode. Reports are tracked in git
+so runs can be compared later.
 
 ```bash
 for f in reports/bench_*.json; do
-  jq -r '"\(.timestamp)  \(.tok_per_s) tok/s  \(.ms_per_step) ms/step  \(.git_commit)"' "$f"
+  jq -r '"\(.timestamp)  \(.mode // "train")  \(.tok_per_s) tok/s  \(.git_commit)"' "$f"
 done
 ```
 
-Useful options: `--batch`, `--iters`, `--warmup`, `--vocab-size`, and
-`--report-dir`.
+Useful options: `--batch`, `--iters`, `--warmup`, `--gen-tokens`,
+`--temperature`, `--prompt`, and `--report-dir`.
 
 ## Checkpoints
 
@@ -157,7 +221,7 @@ There is intentionally no resume-from-checkpoint path.
 | `data/` | no | cached 3 MiB TinyStories slice |
 | `checkpoints/` | no | model + tokenizer + config checkpoints |
 | `logs/` | no | training stdout |
-| `reports/` | yes | timestamped benchmark JSON |
+| `reports/` | yes | timestamped benchmark and evaluation JSON |
 
 ## Acceptance checks for the real run
 
@@ -179,8 +243,9 @@ hyperparameters to force a pass.
 
 ```text
 src/pipeline.py   data fetch, tokenizer, model, training, sampling
-src/bench.py      forward+backward throughput benchmark
-reports/          timestamped benchmark JSON
+src/evaluate.py   checkpoint evaluation, test split, samples
+src/bench.py      train/inference/generate throughput benchmarks
+reports/          timestamped benchmark and evaluation JSON
 ```
 
 ## Intentional omissions
