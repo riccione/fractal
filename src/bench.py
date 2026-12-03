@@ -43,7 +43,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-layer", type=int, default=4)
     parser.add_argument("--n-head", type=int, default=4)
     parser.add_argument("--n-embd", type=int, default=64)
-    parser.add_argument("--vocab-size", type=int, default=64)
+    parser.add_argument(
+        "--vocab-size",
+        type=int,
+        default=79,
+        help="default matches the 2000-story training slice",
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--iters", type=int, default=20)
