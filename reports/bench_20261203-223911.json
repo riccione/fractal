@@ -1,0 +1,31 @@
+{
+  "batch_size": 16,
+  "block_size": 128,
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.bench",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 64
+  },
+  "cuda_available": false,
+  "device": "cpu",
+  "elapsed_s": 1.235535466003057,
+  "git_commit": "c6b95c7",
+  "host": "t480-debian",
+  "iters": 20,
+  "ms_per_step": 61.776773300152854,
+  "params": 212352,
+  "platform": "Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41",
+  "python": "3.11.15",
+  "schema_version": 1,
+  "threads": 4,
+  "timestamp": "2026-12-03T22:39:11+01:00",
+  "tok_per_s": 33151.61816641745,
+  "tokens_per_step": 2048,
+  "torch": "2.15.0+cpu",
+  "warmup": 5
+}
