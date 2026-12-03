@@ -13,7 +13,7 @@ tuned for model quality.
 - Training defaults to `torch.set_num_threads(4)`.
 
 The measured forward+backward rate for the default model on this machine is
-about **33k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
+about **34.6k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
 
 ## Setup
 
@@ -56,7 +56,7 @@ A small decoder-only transformer:
 - weight-tied output head
 - 4 layers, 4 heads, 64-dim, context window 128, dropout 0
 
-With the 79-character vocab from the 2000-story slice this is **0.212M
+With the 79-character vocab from the 2000-story slice this is **0.213M
 parameters**. The architecture is overridable with `--n-layer`, `--n-head`,
 `--n-embd`, and `--block-size`.
 
@@ -110,8 +110,8 @@ uv run python -m src.pipeline --help
 ## Throughput benchmark
 
 The benchmark measures forward+backward `tok/s` and `ms/step` on random token
-batches with the same model configuration. It warms up for 5 steps and times 20
-steps by default:
+batches with the same model configuration. The default `--vocab-size 79` matches
+the 2000-story slice. It warms up for 5 steps and times 20 steps by default:
 
 ```bash
 uv run python -m src.bench
@@ -135,7 +135,7 @@ Useful options: `--batch`, `--iters`, `--warmup`, `--vocab-size`, and
 
 Checkpoints are single files containing the model state dict, model config,
 `stoi`/`itos` tokenizer mappings, step, loss history, and torch version. The
-default model checkpoint is about 0.85 MB. They are written to `checkpoints/`
+default model checkpoint is about 0.86 MB. They are written to `checkpoints/`
 and ignored by git.
 
 ```python
