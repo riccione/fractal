@@ -1,0 +1,300 @@
+"""Measure throughput for the training model on CPU.
+
+Train mode times forward+backward on random batches. Inference mode times
+forward-only batches. Generate mode times sequential decoding from a prompt
+and prints the generated text. With --checkpoint, the config, weights, and
+tokenizer are loaded from a trained checkpoint.
+
+Every run writes a timestamped JSON report under reports/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import torch
+
+from src.pipeline import GPT, ROOT, CharTokenizer, Config, configure_runtime
+
+REPORT_SCHEMA_VERSION = 2
+
+
+def git_commit() -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=None,
+        help="load config, weights, and tokenizer from a checkpoint",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("train", "inference", "generate"),
+        default="train",
+    )
+    parser.add_argument(
+        "--batch", type=int, default=16, help="batch size for train/inference"
+    )
+    parser.add_argument("--block-size", type=int, default=128)
+    parser.add_argument("--n-layer", type=int, default=4)
+    parser.add_argument("--n-head", type=int, default=4)
+    parser.add_argument("--n-embd", type=int, default=64)
+    parser.add_argument(
+        "--vocab-size",
+        type=int,
+        default=79,
+        help="default matches the 2000-story training slice",
+    )
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--iters", type=int, default=20)
+    parser.add_argument(
+        "--gen-tokens",
+        type=int,
+        default=100,
+        help="tokens to decode in generate mode",
+    )
+    parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument("--prompt", default="Once upon a time")
+    parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--report-dir", type=Path, default=ROOT / "reports")
+    return parser
+
+
+def run(args: argparse.Namespace) -> None:
+    if args.mode == "generate" and args.checkpoint is None:
+        raise SystemExit("--mode generate requires --checkpoint")
+    if args.checkpoint is not None and not args.checkpoint.exists():
+        raise SystemExit(f"checkpoint not found: {args.checkpoint}")
+    if args.batch < 1 or args.iters < 1:
+        raise SystemExit("--batch and --iters must be positive")
+    if args.warmup < 0:
+        raise SystemExit("--warmup must be non-negative")
+    if args.gen_tokens < 1:
+        raise SystemExit("--gen-tokens must be positive")
+    if args.threads < 1:
+        raise SystemExit("--threads must be positive")
+
+    configure_runtime(args.seed, args.threads)
+
+    payload: dict[str, Any] | None = None
+    tokenizer: CharTokenizer | None = None
+    if args.checkpoint is not None:
+        payload = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+        config = Config(**payload["config"])
+        model = GPT(config)
+        model.load_state_dict(payload["model_state"])
+        tokenizer = CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
+    else:
+        config = Config(
+            vocab_size=args.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+        )
+        model = GPT(config)
+
+    parameter_count = model.num_parameters()
+    tokens_per_second: float
+    milliseconds_per_step: float | None = None
+    milliseconds_per_token: float | None = None
+    sample: str | None = None
+
+    if args.mode == "train":
+        model.train()
+        tokens_per_step = args.batch * config.block_size
+        batches = [
+            (
+                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+            )
+            for _ in range(args.iters)
+        ]
+
+        for _ in range(args.warmup):
+            model.zero_grad(set_to_none=True)
+            _, loss = model(*batches[0])
+            if loss is None:
+                raise RuntimeError("model returned no loss")
+            loss.backward()
+        model.zero_grad(set_to_none=True)
+
+        start = time.perf_counter()
+        for x, y in batches:
+            model.zero_grad(set_to_none=True)
+            _, loss = model(x, y)
+            if loss is None:
+                raise RuntimeError("model returned no loss")
+            loss.backward()
+        elapsed = time.perf_counter() - start
+        model.zero_grad(set_to_none=True)
+
+        tokens_per_second = tokens_per_step * args.iters / elapsed
+        milliseconds_per_step = 1000.0 * elapsed / args.iters
+
+    elif args.mode == "inference":
+        model.eval()
+        tokens_per_step = args.batch * config.block_size
+        batches = [
+            (
+                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+            )
+            for _ in range(args.iters)
+        ]
+
+        with torch.no_grad():
+            for _ in range(args.warmup):
+                model(batches[0][0])
+            start = time.perf_counter()
+            for x, _ in batches:
+                model(x)
+            elapsed = time.perf_counter() - start
+
+        tokens_per_second = tokens_per_step * args.iters / elapsed
+        milliseconds_per_step = 1000.0 * elapsed / args.iters
+
+    else:
+        if tokenizer is None:
+            raise RuntimeError("generate mode requires a tokenizer")
+        model.eval()
+        prompt_ids = tokenizer.encode(args.prompt).unsqueeze(0)
+
+        for _ in range(3):
+            model.generate(prompt_ids, 8, args.temperature)
+        start = time.perf_counter()
+        output = model.generate(prompt_ids, args.gen_tokens, args.temperature)
+        elapsed = time.perf_counter() - start
+
+        tokens_per_second = args.gen_tokens / elapsed
+        milliseconds_per_token = 1000.0 * elapsed / args.gen_tokens
+        sample = tokenizer.decode(output[0].tolist())
+
+    timestamp = datetime.now().astimezone()
+    report = {
+        "schema_version": REPORT_SCHEMA_VERSION,
+        "timestamp": timestamp.isoformat(timespec="seconds"),
+        "mode": args.mode,
+        "git_commit": git_commit(),
+        "command": " ".join(getattr(sys, "orig_argv", sys.argv)),
+        "host": socket.gethostname(),
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "torch": str(torch.__version__),
+        "device": "cpu",
+        "cuda_available": torch.cuda.is_available(),
+        "threads": torch.get_num_threads(),
+        "config": asdict(config),
+        "params": parameter_count,
+        "checkpoint": str(args.checkpoint) if args.checkpoint else None,
+        "checkpoint_step": payload.get("step") if payload else None,
+        "elapsed_s": elapsed,
+        "tok_per_s": tokens_per_second,
+    }
+    if args.mode == "generate":
+        report.update(
+            {
+                "prompt": args.prompt,
+                "temperature": args.temperature,
+                "gen_tokens": args.gen_tokens,
+                "warmup_tokens": 8,
+                "warmup_repeats": 3,
+                "ms_per_token": milliseconds_per_token,
+                "sample": sample,
+            }
+        )
+    else:
+        report.update(
+            {
+                "batch_size": args.batch,
+                "block_size": config.block_size,
+                "tokens_per_step": args.batch * config.block_size,
+                "warmup": args.warmup,
+                "iters": args.iters,
+                "ms_per_step": milliseconds_per_step,
+            }
+        )
+
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    report_path = args.report_dir / f"bench_{timestamp:%Y%m%d-%H%M%S}.json"
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+
+    print(f"mode: {args.mode}", flush=True)
+    if args.checkpoint is not None:
+        step = payload.get("step") if payload else "?"
+        print(f"checkpoint: {args.checkpoint} | step {step}", flush=True)
+    print(
+        f"device: cpu | cuda_available: {torch.cuda.is_available()} | "
+        f"torch: {torch.__version__} | threads: {torch.get_num_threads()}",
+        flush=True,
+    )
+    print(
+        f"model: {parameter_count / 1e6:.3f}M params | {config.n_layer}L/"
+        f"{config.n_head}H/{config.n_embd}d | ctx {config.block_size} | "
+        f"vocab {config.vocab_size}",
+        flush=True,
+    )
+    if args.mode == "generate":
+        print(
+            f"prompt: {args.prompt!r} | generated: {args.gen_tokens} tokens | "
+            f"temperature: {args.temperature}",
+            flush=True,
+        )
+        print(
+            f"throughput: {tokens_per_second:,.1f} tok/s",
+            flush=True,
+        )
+        print(
+            f"latency: {milliseconds_per_token:.3f} ms/token",
+            flush=True,
+        )
+        print("sample:", flush=True)
+        print(sample, flush=True)
+    else:
+        print(
+            f"batch: {args.batch} x {config.block_size} = "
+            f"{args.batch * config.block_size:,} tokens/step",
+            flush=True,
+        )
+        print(f"warmup: {args.warmup} | iters: {args.iters}", flush=True)
+        print(
+            f"throughput: {tokens_per_second:,.1f} tok/s",
+            flush=True,
+        )
+        print(
+            f"latency: {milliseconds_per_step:.3f} ms/step",
+            flush=True,
+        )
+    print(f"elapsed: {elapsed:.3f} s", flush=True)
+    print(f"report: {report_path}", flush=True)
+
+
+def main() -> None:
+    run(build_parser().parse_args())
+
+
+if __name__ == "__main__":
+    main()

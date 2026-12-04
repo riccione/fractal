@@ -1,0 +1,567 @@
+"""Minimal character-level GPT pipeline for a TinyStories slice.
+
+Everything runs on CPU in FP32. The script streams a small range of the
+TinyStories text file, caches it locally, trains a small decoder-only
+transformer, evaluates fixed batches, checkpoints weights + tokenizer +
+config together, and samples from a prompt.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import math
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+CHECKPOINT_DIR = ROOT / "checkpoints"
+DEFAULT_DATA_PATH = DATA_DIR / "tinystories_slice.txt"
+
+DATASET_URL = (
+    "https://huggingface.co/datasets/roneneldan/TinyStories/"
+    "resolve/main/TinyStories-train.txt"
+)
+DATASET_SEPARATOR = "<|endoftext|>"
+SLICE_BYTES = 3 * 1024 * 1024
+
+Batch = tuple[torch.Tensor, torch.Tensor]
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    vocab_size: int
+    block_size: int = 128
+    n_layer: int = 4
+    n_head: int = 4
+    n_embd: int = 64
+    dropout: float = 0.0
+    bias: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class CharTokenizer:
+    stoi: dict[str, int]
+    itos: dict[int, str]
+
+    @classmethod
+    def from_text(cls, text: str) -> CharTokenizer:
+        chars = sorted(set(text))
+        if not chars:
+            raise ValueError("cannot build a tokenizer from empty text")
+        stoi = {char: index for index, char in enumerate(chars)}
+        itos = {index: char for char, index in stoi.items()}
+        return cls(stoi=stoi, itos=itos)
+
+    def encode(self, text: str) -> torch.Tensor:
+        unknown = sorted(set(text) - self.stoi.keys())
+        if unknown:
+            raise ValueError(f"unknown characters: {unknown!r}")
+        return torch.tensor([self.stoi[char] for char in text], dtype=torch.long)
+
+    def decode(self, ids: Sequence[int]) -> str:
+        return "".join(self.itos[int(index)] for index in ids)
+
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        if config.n_embd % config.n_head != 0:
+            raise ValueError("n_embd must be divisible by n_head")
+        self.n_head = config.n_head
+        self.head_dim = config.n_embd // config.n_head
+        self.qkv = nn.Linear(config.n_embd, 3 * config.n_embd, bias=config.bias)
+        self.proj = nn.Linear(config.n_embd, config.n_embd, bias=config.bias)
+        self.dropout = config.dropout
+        mask = torch.tril(
+            torch.ones(config.block_size, config.block_size, dtype=torch.bool)
+        )
+        self.register_buffer(
+            "mask",
+            mask.view(1, 1, config.block_size, config.block_size),
+            persistent=False,
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        batch, steps, channels = x.shape
+        query, key, value = self.qkv(x).split(channels, dim=2)
+        query = query.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+        key = key.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+        value = value.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+
+        attention = (query @ key.transpose(-2, -1)) * (self.head_dim**-0.5)
+        attention = attention.masked_fill(
+            ~self.mask[:, :, :steps, :steps], float("-inf")
+        )
+        attention = F.softmax(attention, dim=-1)
+        attention = F.dropout(attention, p=self.dropout, training=self.training)
+        out = attention @ value
+        out = out.transpose(1, 2).contiguous().view(batch, steps, channels)
+        return self.proj(out)
+
+
+class MLP(nn.Module):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        self.fc = nn.Linear(config.n_embd, 4 * config.n_embd, bias=config.bias)
+        self.proj = nn.Linear(4 * config.n_embd, config.n_embd, bias=config.bias)
+        self.dropout = nn.Dropout(config.dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.dropout(self.proj(F.gelu(self.fc(x))))
+
+
+class Block(nn.Module):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(config.n_embd, bias=config.bias)
+        self.attn = CausalSelfAttention(config)
+        self.ln_2 = nn.LayerNorm(config.n_embd, bias=config.bias)
+        self.mlp = MLP(config)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = x + self.attn(self.ln_1(x))
+        return x + self.mlp(self.ln_2(x))
+
+
+class GPT(nn.Module):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        self.cfg = config
+        self.wte = nn.Embedding(config.vocab_size, config.n_embd)
+        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.dropout = nn.Dropout(config.dropout)
+        self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd, bias=config.bias)
+        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+
+        self.apply(self._init_weights)
+        for name, parameter in self.named_parameters():
+            if name.endswith("proj.weight"):
+                nn.init.normal_(
+                    parameter,
+                    mean=0.0,
+                    std=0.02 / math.sqrt(2 * config.n_layer),
+                )
+        # Weight tying must happen after initialization so the shared tensor
+        # is initialized once, as the token embedding.
+        self.lm_head.weight = self.wte.weight
+
+    def _init_weights(self, module: nn.Module) -> None:
+        if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def num_parameters(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
+
+    def forward(
+        self, idx: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        _, steps = idx.shape
+        if steps > self.cfg.block_size:
+            raise ValueError("sequence is longer than block_size")
+        positions = torch.arange(steps, device=idx.device)
+        x = self.dropout(self.wte(idx) + self.wpe(positions))
+        for block in self.blocks:
+            x = block(x)
+        x = self.ln_f(x)
+        logits = self.lm_head(x)
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(
+        self, idx: torch.Tensor, max_new_tokens: int, temperature: float = 0.8
+    ) -> torch.Tensor:
+        if temperature <= 0.0:
+            raise ValueError("temperature must be positive")
+        for _ in range(max_new_tokens):
+            idx_cond = idx[:, -self.cfg.block_size :]
+            logits, _ = self(idx_cond)
+            logits = logits[:, -1, :] / temperature
+            probabilities = F.softmax(logits, dim=-1)
+            next_token = torch.multinomial(probabilities, num_samples=1)
+            idx = torch.cat((idx, next_token), dim=1)
+        return idx
+
+
+def fetch_slice(path: Path = DEFAULT_DATA_PATH, nbytes: int = SLICE_BYTES) -> str:
+    """Return a cached text slice, fetching only the requested byte range."""
+    if path.exists():
+        cached = path.read_text(encoding="utf-8", errors="ignore")
+        if cached:
+            return cached
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    request = urllib.request.Request(
+        DATASET_URL,
+        headers={
+            "Range": f"bytes=0-{nbytes - 1}",
+            "User-Agent": "fractal-tinystories-verification/0.1",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            status = response.status
+            content_range = response.headers.get("Content-Range")
+            payload = response.read(nbytes)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"failed to fetch {DATASET_URL}: {exc}") from exc
+
+    if status not in (200, 206):
+        raise RuntimeError(f"unexpected HTTP {status} for {DATASET_URL}")
+    if len(payload) != nbytes:
+        raise RuntimeError(
+            f"expected {nbytes:,} bytes, received {len(payload):,} "
+            f"(HTTP {status}, range={content_range or 'ignored'})"
+        )
+
+    text = payload.decode("utf-8", errors="ignore")
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+    print(
+        f"data: HTTP {status}, {len(payload):,} bytes, "
+        f"range={content_range or 'ignored'} -> {path}",
+        flush=True,
+    )
+    return text
+
+
+def extract_stories(text: str, limit: int | None = None) -> list[str]:
+    """Split on the dataset separator and drop an incomplete trailing story.
+
+    If limit is None, return every complete story in the slice.
+    """
+    if text.endswith(DATASET_SEPARATOR):
+        complete = text
+    elif DATASET_SEPARATOR in text:
+        complete = text.rsplit(DATASET_SEPARATOR, 1)[0]
+    else:
+        complete = text
+
+    stories = [part.strip() for part in complete.split(DATASET_SEPARATOR)]
+    stories = [story for story in stories if story]
+    if limit is None:
+        return stories
+    if len(stories) < limit:
+        raise RuntimeError(
+            f"slice contains {len(stories):,} complete stories, need {limit:,}; "
+            "increase SLICE_BYTES"
+        )
+    return stories[:limit]
+
+
+def split_stories(
+    stories: Sequence[str], val_fraction: float
+) -> tuple[list[str], list[str]]:
+    if not 0.0 < val_fraction < 1.0:
+        raise ValueError("val_fraction must be between 0 and 1")
+    n_val = max(1, round(len(stories) * val_fraction))
+    n_val = min(n_val, len(stories) - 1)
+    return list(stories[:-n_val]), list(stories[-n_val:])
+
+
+def join_stories(stories: Sequence[str]) -> str:
+    return "\n\n".join(stories) + "\n\n"
+
+
+def get_batch(
+    data: torch.Tensor,
+    batch_size: int,
+    block_size: int,
+    generator: torch.Generator,
+) -> Batch:
+    if data.numel() <= block_size:
+        raise ValueError("dataset is too short for the requested block_size")
+    starts = torch.randint(
+        0, data.numel() - block_size, (batch_size,), generator=generator
+    )
+    offsets = starts.tolist()
+    x = torch.stack([data[start : start + block_size] for start in offsets])
+    y = torch.stack([data[start + 1 : start + block_size + 1] for start in offsets])
+    return x, y
+
+
+def make_eval_batches(
+    data: torch.Tensor,
+    batch_size: int,
+    block_size: int,
+    n_batches: int,
+    seed: int,
+) -> list[Batch]:
+    generator = torch.Generator().manual_seed(seed)
+    return [
+        get_batch(data, batch_size, block_size, generator) for _ in range(n_batches)
+    ]
+
+
+@torch.no_grad()
+def estimate_loss(model: GPT, batches: Sequence[Batch]) -> float:
+    model.eval()
+    total = 0.0
+    for x, y in batches:
+        _, loss = model(x, y)
+        if loss is None:
+            raise RuntimeError("model returned no loss")
+        total += loss.item()
+    return total / len(batches)
+
+
+def save_checkpoint(
+    path: Path,
+    model: GPT,
+    tokenizer: CharTokenizer,
+    step: int,
+    history: list[dict[str, float]],
+) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {
+            "model_state": model.state_dict(),
+            "config": asdict(model.cfg),
+            "stoi": tokenizer.stoi,
+            "itos": tokenizer.itos,
+            "step": step,
+            "history": history,
+            "torch_version": str(torch.__version__),
+        },
+        path,
+    )
+    return path.stat().st_size
+
+
+def sample_text(
+    model: GPT,
+    tokenizer: CharTokenizer,
+    prompt: str,
+    max_new_tokens: int,
+    temperature: float,
+) -> str:
+    if not prompt:
+        raise ValueError("prompt must not be empty")
+    prompt_ids = tokenizer.encode(prompt).unsqueeze(0)
+    model.eval()
+    output = model.generate(prompt_ids, max_new_tokens, temperature)
+    return tokenizer.decode(output[0].tolist())
+
+
+def configure_runtime(seed: int, threads: int) -> None:
+    torch.manual_seed(seed)
+    torch.set_num_threads(threads)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        # Inter-op threads can only be set before parallel work starts.
+        pass
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stories", type=int, default=2000)
+    parser.add_argument("--steps", type=int, default=2000)
+    parser.add_argument("--eval-every", type=int, default=250)
+    parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--block-size", type=int, default=128)
+    parser.add_argument("--n-layer", type=int, default=4)
+    parser.add_argument("--n-head", type=int, default=4)
+    parser.add_argument("--n-embd", type=int, default=64)
+    parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--val-fraction", type=float, default=0.1)
+    parser.add_argument("--eval-batches", type=int, default=20)
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--gen-tokens", type=int, default=200)
+    parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument("--prompt", default="Once upon a time")
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA_PATH)
+    parser.add_argument("--out", type=Path, default=CHECKPOINT_DIR / "model.pt")
+    return parser
+
+
+def run(args: argparse.Namespace) -> None:
+    if args.stories < 2:
+        raise SystemExit("--stories must be at least 2")
+    if args.steps < 1:
+        raise SystemExit("--steps must be positive")
+    if args.eval_every < 1:
+        raise SystemExit("--eval-every must be positive")
+    if args.batch < 1:
+        raise SystemExit("--batch must be positive")
+    if args.eval_batches < 1:
+        raise SystemExit("--eval-batches must be positive")
+    if args.threads < 1:
+        raise SystemExit("--threads must be positive")
+
+    started = time.perf_counter()
+    configure_runtime(args.seed, args.threads)
+    device = torch.device("cpu")
+
+    raw_text = fetch_slice(args.data)
+    stories = extract_stories(raw_text, args.stories)
+    train_stories, val_stories = split_stories(stories, args.val_fraction)
+
+    tokenizer = CharTokenizer.from_text(join_stories(stories))
+    train_text = join_stories(train_stories)
+    val_text = join_stories(val_stories)
+    train_data = tokenizer.encode(train_text)
+    val_data = tokenizer.encode(val_text)
+
+    config = Config(
+        vocab_size=len(tokenizer.stoi),
+        block_size=args.block_size,
+        n_layer=args.n_layer,
+        n_head=args.n_head,
+        n_embd=args.n_embd,
+    )
+    model = GPT(config).to(device)
+    parameter_count = model.num_parameters()
+
+    print(
+        f"device: cpu | cuda_available: {torch.cuda.is_available()} | "
+        f"torch: {torch.__version__} | threads: {torch.get_num_threads()}",
+        flush=True,
+    )
+    print(
+        f"data: {len(raw_text):,} cached chars | stories: {len(stories):,} | "
+        f"vocab: {config.vocab_size}",
+        flush=True,
+    )
+    print(
+        f"split: {len(train_stories):,} train / {len(val_stories):,} val stories | "
+        f"{train_data.numel():,} train chars / {val_data.numel():,} val chars",
+        flush=True,
+    )
+    print(
+        f"model: {parameter_count / 1e6:.3f}M params | {config.n_layer}L/"
+        f"{config.n_head}H/{config.n_embd}d | ctx {config.block_size}",
+        flush=True,
+    )
+
+    decay_parameters = [
+        parameter for parameter in model.parameters() if parameter.dim() >= 2
+    ]
+    no_decay_parameters = [
+        parameter for parameter in model.parameters() if parameter.dim() < 2
+    ]
+    optimizer = torch.optim.AdamW(
+        [
+            {"params": decay_parameters, "weight_decay": 0.01},
+            {"params": no_decay_parameters, "weight_decay": 0.0},
+        ],
+        lr=args.learning_rate,
+        betas=(0.9, 0.95),
+    )
+
+    train_eval_batches = make_eval_batches(
+        train_data, args.batch, config.block_size, args.eval_batches, args.seed + 1
+    )
+    val_eval_batches = make_eval_batches(
+        val_data, args.batch, config.block_size, args.eval_batches, args.seed + 2
+    )
+    train_generator = torch.Generator().manual_seed(args.seed)
+
+    history: list[dict[str, float]] = []
+    model.train()
+    training_started = time.perf_counter()
+
+    for step in range(args.steps + 1):
+        if step % args.eval_every == 0 or step == args.steps:
+            train_loss = estimate_loss(model, train_eval_batches)
+            val_loss = estimate_loss(model, val_eval_batches)
+            elapsed = time.perf_counter() - training_started
+            record = {
+                "step": step,
+                "train_loss": train_loss,
+                "val_loss": val_loss,
+                "val_perplexity": math.exp(val_loss),
+                "elapsed_s": elapsed,
+            }
+            history.append(record)
+            print(
+                f"eval step {step:5d} | train {train_loss:.4f} | "
+                f"val {val_loss:.4f} | val_ppl {record['val_perplexity']:8.2f} | "
+                f"{elapsed:7.1f}s",
+                flush=True,
+            )
+            checkpoint_bytes = save_checkpoint(
+                args.out, model, tokenizer, step, history
+            )
+            print(
+                f"  checkpoint: {args.out} ({checkpoint_bytes / 1024:.1f} KiB)",
+                flush=True,
+            )
+            model.train()
+
+        if step == args.steps:
+            break
+
+        x, y = get_batch(train_data, args.batch, config.block_size, train_generator)
+        _, loss = model(x, y)
+        if loss is None:
+            raise RuntimeError("model returned no loss")
+        if not torch.isfinite(loss):
+            raise RuntimeError(f"non-finite loss at step {step}: {loss.item()}")
+
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        gradient_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        if not torch.isfinite(gradient_norm):
+            raise RuntimeError(
+                f"non-finite gradient norm at step {step}: {gradient_norm.item()}"
+            )
+        optimizer.step()
+
+        if step > 0 and step % 50 == 0:
+            print(
+                f"step {step:5d} | batch loss {loss.item():.4f} | "
+                f"grad_norm {gradient_norm.item():.3f} | "
+                f"{time.perf_counter() - training_started:7.1f}s",
+                flush=True,
+            )
+
+    training_wall = time.perf_counter() - training_started
+    sample = sample_text(
+        model, tokenizer, args.prompt, args.gen_tokens, args.temperature
+    )
+    print("\nsample:", flush=True)
+    print(sample, flush=True)
+
+    train_losses = [record["train_loss"] for record in history]
+    monotonic = all(
+        later < earlier for earlier, later in itertools.pairwise(train_losses)
+    )
+    final = history[-1]
+    print("\nsummary:", flush=True)
+    print(f"  initial_train_loss: {history[0]['train_loss']:.4f}", flush=True)
+    print(f"  final_train_loss: {final['train_loss']:.4f}", flush=True)
+    print(f"  final_val_loss: {final['val_loss']:.4f}", flush=True)
+    print(f"  final_val_perplexity: {final['val_perplexity']:.2f}", flush=True)
+    print(f"  train_loss_monotonic: {monotonic}", flush=True)
+    print(f"  training_wall_s: {training_wall:.1f}", flush=True)
+    print(f"  total_wall_s: {time.perf_counter() - started:.1f}", flush=True)
+    print(f"  checkpoint_bytes: {args.out.stat().st_size}", flush=True)
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

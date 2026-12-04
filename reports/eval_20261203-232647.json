@@ -1,0 +1,91 @@
+{
+  "checkpoint": "checkpoints/model.pt",
+  "checkpoint_bytes": 870099,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/model.pt --test-stories 500",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "elapsed_s": 3.031917897002131,
+  "git_commit": "01aca16",
+  "logged_final": {
+    "elapsed_s": 131.25091892800265,
+    "step": 2000,
+    "train_loss": 1.8438273072242737,
+    "val_loss": 1.8898538053035736,
+    "val_perplexity": 6.618401035182288
+  },
+  "params": 213312,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times don litg astay.\n\nLile durrrt the was astre loond. They was stillel the littlerer nlow bok and was unt sto he plothereds the was fald he plity, the wantes the a dand goompeting and fand tham. Hew he "
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us her terets and. She was wave to hapy the fear. He was so want very was hord carabed it to. She was flllbosed.\"\n\nJooly wen ran her befumedy, was how the a butteres and you and the oflse to sseeds h"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time both the warle. H hage it a rane the foond to hotet to so frose toing to bange to to the thim. Swaded he make fooghe and ind mory the in the was fevery. He it the and gits lit sond his in the bef whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.670528682005473,
+      "chars": 518999,
+      "loss": 1.8510694265365601,
+      "perplexity": 6.366624520441113,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.660080512388111,
+      "chars": 1531055,
+      "loss": 1.8438273072242737,
+      "perplexity": 6.320683223021228,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.7264827129166025,
+      "chars": 164538,
+      "loss": 1.8898538053035736,
+      "perplexity": 6.618401035182288,
+      "stories": 200
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-03T23:26:47+01:00",
+  "torch": "2.15.0+cpu"
+}
