@@ -22,10 +22,9 @@ from typing import Any
 import torch
 
 from src.pipeline import (
-    GPT,
     ROOT,
     CharTokenizer,
-    Config,
+    build_model,
     estimate_loss,
     extract_stories,
     fetch_slice,
@@ -52,10 +51,10 @@ def git_commit() -> str | None:
 
 def load_checkpoint(
     path: Path,
-) -> tuple[GPT, CharTokenizer, dict[str, Any]]:
+) -> tuple[torch.nn.Module, CharTokenizer, dict[str, Any]]:
     payload = torch.load(path, map_location="cpu", weights_only=True)
-    config = Config(**payload["config"])
-    model = GPT(config)
+    arch = payload.get("arch", "gpt")
+    model = build_model(arch, payload["config"])
     model.load_state_dict(payload["model_state"])
     model.eval()
     tokenizer = CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
@@ -63,10 +62,10 @@ def load_checkpoint(
 
 
 def split_metrics(
-    model: GPT,
+    model: torch.nn.Module,
     tokenizer: CharTokenizer,
     stories: Sequence[str],
-    config: Config,
+    config: Any,
     batch_size: int,
     eval_batches: int,
     seed: int,
@@ -137,12 +136,14 @@ def run(args: argparse.Namespace) -> None:
         pass
 
     model, tokenizer, payload = load_checkpoint(args.checkpoint)
+    arch = payload.get("arch", "gpt")
     config = model.cfg
     parameter_count = model.num_parameters()
+    description = model.describe() if hasattr(model, "describe") else ""
     print(
         f"checkpoint: {args.checkpoint} | step {payload.get('step')} | "
-        f"{parameter_count / 1e6:.3f}M params | {config.n_layer}L/"
-        f"{config.n_head}H/{config.n_embd}d | ctx {config.block_size}",
+        f"{parameter_count / 1e6:.3f}M params | arch {arch} | "
+        f"{description} | ctx {config.block_size}",
         flush=True,
     )
 
@@ -262,6 +263,7 @@ def run(args: argparse.Namespace) -> None:
         "checkpoint_bytes": args.checkpoint.stat().st_size,
         "checkpoint_step": payload.get("step"),
         "checkpoint_torch_version": payload.get("torch_version"),
+        "arch": arch,
         "config": asdict(config),
         "params": parameter_count,
         "torch": str(torch.__version__),

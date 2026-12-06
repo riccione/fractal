@@ -24,7 +24,12 @@ from typing import Any
 
 import torch
 
-from src.pipeline import GPT, ROOT, CharTokenizer, Config, configure_runtime
+from src.pipeline import (
+    ROOT,
+    CharTokenizer,
+    build_model,
+    configure_runtime,
+)
 
 REPORT_SCHEMA_VERSION = 2
 
@@ -55,12 +60,24 @@ def build_parser() -> argparse.ArgumentParser:
         default="train",
     )
     parser.add_argument(
+        "--arch",
+        choices=("gpt", "fsm-la", "fsm-r"),
+        default="gpt",
+        help="architecture used when no checkpoint is given",
+    )
+    parser.add_argument(
         "--batch", type=int, default=16, help="batch size for train/inference"
     )
     parser.add_argument("--block-size", type=int, default=128)
     parser.add_argument("--n-layer", type=int, default=4)
     parser.add_argument("--n-head", type=int, default=4)
     parser.add_argument("--n-embd", type=int, default=64)
+    parser.add_argument("--fsm-scales", type=int, default=4)
+    parser.add_argument("--fsm-decay-min", type=float, default=0.5)
+    parser.add_argument("--fsm-decay-max", type=float, default=0.99)
+    parser.add_argument("--fsm-no-pos-emb", action="store_true")
+    parser.add_argument("--fsm-feature-dim", type=int, default=8)
+    parser.add_argument("--reservoir-seed", type=int, default=1337)
     parser.add_argument(
         "--vocab-size",
         type=int,
@@ -103,20 +120,45 @@ def run(args: argparse.Namespace) -> None:
     tokenizer: CharTokenizer | None = None
     if args.checkpoint is not None:
         payload = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        config = Config(**payload["config"])
-        model = GPT(config)
+        arch = payload.get("arch", "gpt")
+        model = build_model(arch, payload["config"])
         model.load_state_dict(payload["model_state"])
         tokenizer = CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
     else:
-        config = Config(
-            vocab_size=args.vocab_size,
-            block_size=args.block_size,
-            n_layer=args.n_layer,
-            n_head=args.n_head,
-            n_embd=args.n_embd,
-        )
-        model = GPT(config)
+        arch = args.arch
+        if arch == "gpt":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+            }
+        elif arch == "fsm-la":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "n_scales": args.fsm_scales,
+                "decay_min": args.fsm_decay_min,
+                "decay_max": args.fsm_decay_max,
+                "use_pos_emb": not args.fsm_no_pos_emb,
+            }
+        else:
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_scales": args.fsm_scales,
+                "feature_dim": args.fsm_feature_dim,
+                "decay_min": args.fsm_decay_min,
+                "decay_max": args.fsm_decay_max,
+                "reservoir_seed": args.reservoir_seed,
+            }
+        model = build_model(arch, config_dict)
 
+    config = model.cfg
     parameter_count = model.num_parameters()
     tokens_per_second: float
     milliseconds_per_step: float | None = None
@@ -208,6 +250,7 @@ def run(args: argparse.Namespace) -> None:
         "cuda_available": torch.cuda.is_available(),
         "threads": torch.get_num_threads(),
         "config": asdict(config),
+        "arch": arch,
         "params": parameter_count,
         "checkpoint": str(args.checkpoint) if args.checkpoint else None,
         "checkpoint_step": payload.get("step") if payload else None,
@@ -251,10 +294,10 @@ def run(args: argparse.Namespace) -> None:
         f"torch: {torch.__version__} | threads: {torch.get_num_threads()}",
         flush=True,
     )
+    description = model.describe() if hasattr(model, "describe") else ""
     print(
-        f"model: {parameter_count / 1e6:.3f}M params | {config.n_layer}L/"
-        f"{config.n_head}H/{config.n_embd}d | ctx {config.block_size} | "
-        f"vocab {config.vocab_size}",
+        f"model: {parameter_count / 1e6:.3f}M params | arch {arch} | "
+        f"{description} | ctx {config.block_size} | vocab {config.vocab_size}",
         flush=True,
     )
     if args.mode == "generate":

@@ -17,10 +17,13 @@ import urllib.request
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -167,6 +170,9 @@ class GPT(nn.Module):
     def num_parameters(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters())
 
+    def describe(self) -> str:
+        return f"{self.cfg.n_layer}L/{self.cfg.n_head}H/{self.cfg.n_embd}d"
+
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
@@ -198,6 +204,16 @@ class GPT(nn.Module):
             next_token = torch.multinomial(probabilities, num_samples=1)
             idx = torch.cat((idx, next_token), dim=1)
         return idx
+
+
+def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
+    if arch == "gpt":
+        return GPT(Config(**config))
+    if arch == "fsm-la":
+        return FSM(FSMConfig(**config))
+    if arch == "fsm-r":
+        return FSMReservoir(ReservoirConfig(**config))
+    raise ValueError(f"unknown architecture: {arch}")
 
 
 def fetch_slice(path: Path = DEFAULT_DATA_PATH, nbytes: int = SLICE_BYTES) -> str:
@@ -312,7 +328,7 @@ def make_eval_batches(
 
 
 @torch.no_grad()
-def estimate_loss(model: GPT, batches: Sequence[Batch]) -> float:
+def estimate_loss(model: nn.Module, batches: Sequence[Batch]) -> float:
     model.eval()
     total = 0.0
     for x, y in batches:
@@ -325,7 +341,7 @@ def estimate_loss(model: GPT, batches: Sequence[Batch]) -> float:
 
 def save_checkpoint(
     path: Path,
-    model: GPT,
+    model: nn.Module,
     tokenizer: CharTokenizer,
     step: int,
     history: list[dict[str, float]],
@@ -334,6 +350,7 @@ def save_checkpoint(
     torch.save(
         {
             "model_state": model.state_dict(),
+            "arch": getattr(model, "arch", "gpt"),
             "config": asdict(model.cfg),
             "stoi": tokenizer.stoi,
             "itos": tokenizer.itos,
@@ -347,7 +364,7 @@ def save_checkpoint(
 
 
 def sample_text(
-    model: GPT,
+    model: nn.Module,
     tokenizer: CharTokenizer,
     prompt: str,
     max_new_tokens: int,
@@ -381,6 +398,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-layer", type=int, default=4)
     parser.add_argument("--n-head", type=int, default=4)
     parser.add_argument("--n-embd", type=int, default=64)
+    parser.add_argument(
+        "--arch",
+        choices=("gpt", "fsm-la", "fsm-r"),
+        default="gpt",
+        help="model architecture; gpt is the baseline",
+    )
+    parser.add_argument("--fsm-scales", type=int, default=4)
+    parser.add_argument("--fsm-decay-min", type=float, default=0.5)
+    parser.add_argument("--fsm-decay-max", type=float, default=0.99)
+    parser.add_argument(
+        "--fsm-no-pos-emb",
+        action="store_true",
+        help="disable learned position embeddings in fsm-la",
+    )
+    parser.add_argument(
+        "--fsm-feature-dim",
+        type=int,
+        default=8,
+        help="complex feature dimension per scale for fsm-r",
+    )
+    parser.add_argument("--reservoir-seed", type=int, default=1337)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--val-fraction", type=float, default=0.1)
     parser.add_argument("--eval-batches", type=int, default=20)
@@ -422,14 +460,40 @@ def run(args: argparse.Namespace) -> None:
     train_data = tokenizer.encode(train_text)
     val_data = tokenizer.encode(val_text)
 
-    config = Config(
-        vocab_size=len(tokenizer.stoi),
-        block_size=args.block_size,
-        n_layer=args.n_layer,
-        n_head=args.n_head,
-        n_embd=args.n_embd,
-    )
-    model = GPT(config).to(device)
+    if args.arch == "gpt":
+        config = Config(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+        )
+        model = GPT(config)
+    elif args.arch == "fsm-la":
+        config = FSMConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            n_scales=args.fsm_scales,
+            decay_min=args.fsm_decay_min,
+            decay_max=args.fsm_decay_max,
+            use_pos_emb=not args.fsm_no_pos_emb,
+        )
+        model = FSM(config)
+    else:
+        config = ReservoirConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_scales=args.fsm_scales,
+            feature_dim=args.fsm_feature_dim,
+            decay_min=args.fsm_decay_min,
+            decay_max=args.fsm_decay_max,
+            reservoir_seed=args.reservoir_seed,
+        )
+        model = FSMReservoir(config)
+    model = model.to(device)
     parameter_count = model.num_parameters()
 
     print(
@@ -447,17 +511,21 @@ def run(args: argparse.Namespace) -> None:
         f"{train_data.numel():,} train chars / {val_data.numel():,} val chars",
         flush=True,
     )
+    description = model.describe() if hasattr(model, "describe") else ""
     print(
-        f"model: {parameter_count / 1e6:.3f}M params | {config.n_layer}L/"
-        f"{config.n_head}H/{config.n_embd}d | ctx {config.block_size}",
+        f"model: {parameter_count / 1e6:.3f}M params | arch {args.arch} | "
+        f"{description} | ctx {config.block_size}",
         flush=True,
     )
 
+    trainable_parameters = [
+        parameter for parameter in model.parameters() if parameter.requires_grad
+    ]
     decay_parameters = [
-        parameter for parameter in model.parameters() if parameter.dim() >= 2
+        parameter for parameter in trainable_parameters if parameter.dim() >= 2
     ]
     no_decay_parameters = [
-        parameter for parameter in model.parameters() if parameter.dim() < 2
+        parameter for parameter in trainable_parameters if parameter.dim() < 2
     ]
     optimizer = torch.optim.AdamW(
         [
@@ -520,7 +588,7 @@ def run(args: argparse.Namespace) -> None:
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
-        gradient_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        gradient_norm = torch.nn.utils.clip_grad_norm_(trainable_parameters, 1.0)
         if not torch.isfinite(gradient_norm):
             raise RuntimeError(
                 f"non-finite gradient norm at step {step}: {gradient_norm.item()}"
