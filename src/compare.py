@@ -1,0 +1,431 @@
+"""Run and aggregate the GPT vs Fractal Synaptic Matrix comparison matrix.
+
+Each variant/seed is trained with the same data, tokenizer, context length,
+batch size, step count, and optimizer. The runner then evaluates the checkpoint
+and records train, inference, and generation benchmarks before writing a
+JSON/Markdown comparison under reports/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CHECKPOINT_DIR = ROOT / "checkpoints" / "compare"
+DEFAULT_REPORT_DIR = ROOT / "reports"
+DEFAULT_LOG_DIR = ROOT / "logs"
+
+VARIANTS: dict[str, dict[str, Any]] = {
+    "gpt": {"arch": "gpt", "extra": []},
+    "fsm-la": {
+        "arch": "fsm-la",
+        "extra": [
+            "--fsm-scales",
+            "4",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+        ],
+    },
+    "fsm-la-k1": {
+        "arch": "fsm-la",
+        "extra": [
+            "--fsm-scales",
+            "1",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+        ],
+    },
+    "fsm-r": {
+        "arch": "fsm-r",
+        "extra": [
+            "--fsm-scales",
+            "4",
+            "--fsm-feature-dim",
+            "8",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+        ],
+    },
+}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--variants",
+        nargs="+",
+        choices=tuple(VARIANTS),
+        default=["gpt", "fsm-la", "fsm-r"],
+    )
+    parser.add_argument("--seeds", nargs="+", type=int, default=[1337])
+    parser.add_argument("--stories", type=int, default=2000)
+    parser.add_argument("--steps", type=int, default=2000)
+    parser.add_argument("--eval-every", type=int, default=250)
+    parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--eval-batches", type=int, default=20)
+    parser.add_argument("--test-stories", type=int, default=500)
+    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--gen-tokens", type=int, default=200)
+    parser.add_argument("--bench-gen-tokens", type=int, default=100)
+    parser.add_argument("--iters", type=int, default=20)
+    parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--checkpoint-dir", type=Path, default=DEFAULT_CHECKPOINT_DIR)
+    parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
+    parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR)
+    parser.add_argument(
+        "--skip-train",
+        action="store_true",
+        help="reuse existing checkpoints instead of retraining",
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def run_command(command: list[str], log_path: Path, dry_run: bool) -> None:
+    print("$ " + " ".join(command), flush=True)
+    if dry_run:
+        return
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as log:
+        log.write("$ " + " ".join(command) + "\n")
+        log.flush()
+        subprocess.run(
+            command,
+            cwd=ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=True,
+        )
+
+
+def new_reports(before: set[Path], report_dir: Path, pattern: str) -> list[Path]:
+    return sorted(set(report_dir.glob(pattern)) - before)
+
+
+def find_bench_report(new_paths: list[Path], mode: str) -> Path:
+    for path in reversed(new_paths):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("mode") == mode:
+            return path
+    raise RuntimeError(f"no new {mode} benchmark report found")
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    variants = sorted({run["variant"] for run in runs})
+    summary: dict[str, Any] = {}
+    for variant in variants:
+        subset = [run for run in runs if run["variant"] == variant]
+        entry: dict[str, Any] = {"seeds": [run["seed"] for run in subset]}
+        for key in (
+            "params",
+            "test_bpc",
+            "test_ppl",
+            "train_tok_s",
+            "inference_tok_s",
+            "decode_tok_s",
+        ):
+            values = [float(run[key]) for run in subset if run.get(key) is not None]
+            if not values:
+                continue
+            entry[key] = {
+                "mean": statistics.mean(values),
+                "std": statistics.pstdev(values) if len(values) > 1 else 0.0,
+                "n": len(values),
+            }
+        summary[variant] = entry
+    return summary
+
+
+def format_cell(entry: dict[str, Any] | None, digits: int = 4) -> str:
+    if not entry:
+        return "-"
+    mean = entry["mean"]
+    std = entry["std"]
+    if entry["n"] > 1:
+        return f"{mean:.{digits}f} ± {std:.{digits}f}"
+    return f"{mean:.{digits}f}"
+
+
+def write_markdown(
+    path: Path,
+    runs: list[dict[str, Any]],
+    summary: dict[str, Any],
+    timestamp: datetime,
+) -> None:
+    lines = [
+        "# GPT vs Fractal Synaptic Matrix",
+        "",
+        f"Generated: {timestamp.isoformat(timespec='seconds')}",
+        "",
+        "Same 2,000-story slice, char vocab, context 128, batch 16, 2,000 steps.",
+        "",
+        "| variant | seeds | params | test BPC | test PPL | train tok/s | inference tok/s | decode tok/s |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for variant, entry in summary.items():
+        seeds = ", ".join(str(seed) for seed in entry["seeds"])
+        params = entry.get("params", {}).get("mean")
+        params_text = f"{params / 1e6:.3f}M" if params else "-"
+        lines.append(
+            f"| {variant} | {seeds} | {params_text} | "
+            f"{format_cell(entry.get('test_bpc'))} | "
+            f"{format_cell(entry.get('test_ppl'), 2)} | "
+            f"{format_cell(entry.get('train_tok_s'), 0)} | "
+            f"{format_cell(entry.get('inference_tok_s'), 0)} | "
+            f"{format_cell(entry.get('decode_tok_s'), 1)} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Per-run details:",
+            "",
+            "| variant | seed | train loss | val loss | test loss | test BPC | checkpoint |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for run in runs:
+        lines.append(
+            f"| {run['variant']} | {run['seed']} | "
+            f"{run['train_loss']:.4f} | {run['val_loss']:.4f} | "
+            f"{run['test_loss']:.4f} | {run['test_bpc']:.4f} | "
+            f"{run['checkpoint_bytes'] / 1024:.1f} KiB |"
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def run(args: argparse.Namespace) -> None:
+    if args.stories < 2:
+        raise SystemExit("--stories must be at least 2")
+    if args.steps < 1 or args.eval_every < 1 or args.batch < 1:
+        raise SystemExit("steps, eval interval, and batch must be positive")
+    if args.threads < 1:
+        raise SystemExit("--threads must be positive")
+
+    args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    args.log_dir.mkdir(parents=True, exist_ok=True)
+    started = time.perf_counter()
+    runs: list[dict[str, Any]] = []
+
+    for variant in args.variants:
+        spec = VARIANTS[variant]
+        for seed in args.seeds:
+            checkpoint = args.checkpoint_dir / f"{variant}_s{seed}.pt"
+            log_path = args.log_dir / f"compare_{variant}_s{seed}.log"
+            print(f"\n=== {variant} seed {seed} ===", flush=True)
+
+            if not (args.skip_train and checkpoint.exists()):
+                command = [
+                    sys.executable,
+                    "-m",
+                    "src.pipeline",
+                    "--arch",
+                    spec["arch"],
+                    "--stories",
+                    str(args.stories),
+                    "--steps",
+                    str(args.steps),
+                    "--eval-every",
+                    str(args.eval_every),
+                    "--batch",
+                    str(args.batch),
+                    "--threads",
+                    str(args.threads),
+                    "--seed",
+                    str(seed),
+                    "--out",
+                    str(checkpoint),
+                    *spec["extra"],
+                ]
+                run_command(command, log_path, args.dry_run)
+            elif not checkpoint.exists():
+                raise SystemExit(
+                    f"--skip-train requested but checkpoint is missing: {checkpoint}"
+                )
+
+            if args.dry_run:
+                continue
+
+            eval_before = set(args.report_dir.glob("eval_*.json"))
+            eval_command = [
+                sys.executable,
+                "-m",
+                "src.evaluate",
+                "--checkpoint",
+                str(checkpoint),
+                "--stories",
+                str(args.stories),
+                "--batch",
+                str(args.batch),
+                "--eval-batches",
+                str(args.eval_batches),
+                "--seed",
+                str(seed),
+                "--test-stories",
+                str(args.test_stories),
+                "--samples",
+                str(args.samples),
+                "--gen-tokens",
+                str(args.gen_tokens),
+                "--threads",
+                str(args.threads),
+                "--report-dir",
+                str(args.report_dir),
+            ]
+            run_command(eval_command, log_path, args.dry_run)
+            eval_reports = new_reports(eval_before, args.report_dir, "eval_*.json")
+            if not eval_reports:
+                raise RuntimeError(f"no evaluation report produced for {variant}")
+            eval_path = eval_reports[-1]
+
+            bench_paths: dict[str, Path] = {}
+            for mode in ("train", "inference"):
+                bench_before = set(args.report_dir.glob("bench_*.json"))
+                bench_command = [
+                    sys.executable,
+                    "-m",
+                    "src.bench",
+                    "--checkpoint",
+                    str(checkpoint),
+                    "--mode",
+                    mode,
+                    "--batch",
+                    str(args.batch),
+                    "--iters",
+                    str(args.iters),
+                    "--warmup",
+                    str(args.warmup),
+                    "--threads",
+                    str(args.threads),
+                    "--report-dir",
+                    str(args.report_dir),
+                ]
+                run_command(bench_command, log_path, args.dry_run)
+                bench_paths[mode] = find_bench_report(
+                    new_reports(bench_before, args.report_dir, "bench_*.json"),
+                    mode,
+                )
+
+            generate_before = set(args.report_dir.glob("bench_*.json"))
+            generate_command = [
+                sys.executable,
+                "-m",
+                "src.bench",
+                "--checkpoint",
+                str(checkpoint),
+                "--mode",
+                "generate",
+                "--gen-tokens",
+                str(args.bench_gen_tokens),
+                "--threads",
+                str(args.threads),
+                "--report-dir",
+                str(args.report_dir),
+            ]
+            run_command(generate_command, log_path, args.dry_run)
+            bench_paths["generate"] = find_bench_report(
+                new_reports(generate_before, args.report_dir, "bench_*.json"),
+                "generate",
+            )
+
+            evaluation = load_json(eval_path)
+            train_bench = load_json(bench_paths["train"])
+            inference_bench = load_json(bench_paths["inference"])
+            generate_bench = load_json(bench_paths["generate"])
+            splits = evaluation["splits"]
+            train_metrics = splits["train"]
+            val_metrics = splits["val"]
+            test_metrics = splits.get("test")
+            if test_metrics is None:
+                raise RuntimeError(f"no test split in {eval_path}")
+
+            runs.append(
+                {
+                    "variant": variant,
+                    "seed": seed,
+                    "arch": evaluation.get("arch"),
+                    "config": evaluation["config"],
+                    "params": evaluation["params"],
+                    "checkpoint": str(checkpoint),
+                    "checkpoint_bytes": evaluation["checkpoint_bytes"],
+                    "train_loss": train_metrics["loss"],
+                    "val_loss": val_metrics["loss"],
+                    "test_loss": test_metrics["loss"],
+                    "test_bpc": test_metrics["bits_per_char"],
+                    "test_ppl": test_metrics["perplexity"],
+                    "train_tok_s": train_bench["tok_per_s"],
+                    "inference_tok_s": inference_bench["tok_per_s"],
+                    "decode_tok_s": generate_bench["tok_per_s"],
+                    "eval_report": str(eval_path),
+                    "bench_reports": {
+                        mode: str(path) for mode, path in bench_paths.items()
+                    },
+                }
+            )
+            print(
+                f"  test BPC {test_metrics['bits_per_char']:.4f} | "
+                f"train {train_bench['tok_per_s']:,.0f} tok/s | "
+                f"decode {generate_bench['tok_per_s']:,.1f} tok/s",
+                flush=True,
+            )
+
+    if args.dry_run:
+        print("\ndry run complete", flush=True)
+        return
+
+    if not runs:
+        raise SystemExit("no runs completed")
+
+    timestamp = datetime.now().astimezone()
+    summary = aggregate(runs)
+    report = {
+        "schema_version": 1,
+        "timestamp": timestamp.isoformat(timespec="seconds"),
+        "elapsed_s": time.perf_counter() - started,
+        "settings": {
+            "stories": args.stories,
+            "steps": args.steps,
+            "eval_every": args.eval_every,
+            "batch_size": args.batch,
+            "eval_batches": args.eval_batches,
+            "test_stories": args.test_stories,
+            "threads": args.threads,
+        },
+        "runs": runs,
+        "summary": summary,
+    }
+    json_path = args.report_dir / f"compare_{timestamp:%Y%m%d-%H%M%S}.json"
+    md_path = json_path.with_suffix(".md")
+    json_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    write_markdown(md_path, runs, summary, timestamp)
+    print(f"\nreport: {json_path}", flush=True)
+    print(f"table:  {md_path}", flush=True)
+
+
+def main() -> None:
+    run(build_parser().parse_args())
+
+
+if __name__ == "__main__":
+    main()
