@@ -263,6 +263,28 @@ The comparison reports test bits-per-character (primary), train/val/test loss,
 perplexity, parameter count, checkpoint size, training and inference
 throughput, and samples. Do not tune a variant to force a win; report the gap.
 
+### Results (2000 steps, three seeds)
+
+Lower test BPC is better. Values are mean ± population std.
+
+| variant | params | test BPC | test PPL | train tok/s | inference tok/s | decode tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `gpt` | 0.213M | 2.657 ± 0.027 | 6.31 | 32,033 ± 4,366 | 69,032 ± 8,069 | 354.9 ± 14.5 |
+| `fsm-la` | 0.213M | **2.126 ± 0.012** | **4.36** | 15,373 ± 1,560 | 56,219 ± 6,690 | 195.0 ± 20.6 |
+| `fsm-la-k1` (1 seed) | 0.213M | 2.736 | 6.66 | 33,291 | 71,516 | 278.7 |
+| `fsm-r` | 0.005M | 5.219 ± 0.022 | 37.25 | 656,558 ± 142,328 | 1,483,169 ± 226,868 | 1,931.2 ± 19.6 |
+
+The matched-parameter FSM-LA lowers test BPC by about 20% relative to GPT
+(2.126 vs 2.657), with a small train/val gap. It costs roughly 2.1x training
+throughput and 1.8x sequential decode speed because it evaluates four decay
+scales. The single-scale ablation lands at 2.736 BPC, so the multi-scale memory,
+not just the linear-attention mixer, is doing the work.
+
+The 5k-parameter FSM-R reservoir is much faster but far weaker; it is a
+paper-scale efficiency check, not a competitive language model. All of these
+are 0.2M-scale experiments on a 1.5M-character training split, not evidence for
+the source paper's LLaMA-relative claims.
+
 ## Checkpoints
 
 Checkpoints are single files containing the model state dict, model config,
