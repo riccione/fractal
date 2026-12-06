@@ -1,0 +1,88 @@
+{
+  "elapsed_s": 170.54011596800046,
+  "runs": [
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-095423.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-095420.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-095418.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la-k1_s1337.pt",
+      "checkpoint_bytes": 876735,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 1.0,
+        "decay_min": 0.99,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 1,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 278.68884101613486,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-095414.json",
+      "inference_tok_s": 71516.40001306278,
+      "params": 213320,
+      "seed": 1337,
+      "test_bpc": 2.735531605889147,
+      "test_loss": 1.8961260199546814,
+      "test_ppl": 6.660043525922105,
+      "train_loss": 1.8911593496799468,
+      "train_tok_s": 33290.965946375414,
+      "val_loss": 1.9397745192050935,
+      "variant": "fsm-la-k1"
+    }
+  ],
+  "schema_version": 1,
+  "settings": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "eval_every": 250,
+    "steps": 2000,
+    "stories": 2000,
+    "test_stories": 500,
+    "threads": 4
+  },
+  "summary": {
+    "fsm-la-k1": {
+      "decode_tok_s": {
+        "mean": 278.68884101613486,
+        "n": 1,
+        "std": 0.0
+      },
+      "inference_tok_s": {
+        "mean": 71516.40001306278,
+        "n": 1,
+        "std": 0.0
+      },
+      "params": {
+        "mean": 213320.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 2.735531605889147,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_ppl": {
+        "mean": 6.660043525922105,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tok_s": {
+        "mean": 33290.965946375414,
+        "n": 1,
+        "std": 0.0
+      }
+    }
+  },
+  "timestamp": "2026-12-06T09:54:23+01:00"
+}

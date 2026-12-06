@@ -1,0 +1,96 @@
+{
+  "arch": "fsm-la",
+  "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la-k1_s1337.pt",
+  "checkpoint_bytes": 876735,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la-k1_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 4 --report-dir /home/zero/Documents/dev/ai/fractal/reports",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "decay_max": 1.0,
+    "decay_min": 0.99,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 1,
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "elapsed_s": 4.292798815000424,
+  "git_commit": "5162764",
+  "logged_final": {
+    "elapsed_s": 150.7887506019997,
+    "step": 2000,
+    "train_loss": 1.8911593496799468,
+    "val_loss": 1.9397745192050935,
+    "val_perplexity": 6.957182082820539
+  },
+  "params": 213320,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a timesed. The a astakeds sour the sat lighedat tul co bumted ther stilares.\nShe hind shanly a land soul au they hout k there som.\nThe poy, a a List rid they toour. He It bom an romayse, t, he thadverly he "
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time usel fune stice!\"\nThe little very pan acked to a lof an saze wom very the hor ocke bad it tce bear col the cow reund old and ban.\n\n\nOnne dayx a and the are plon the a fis his bovered alse tondseress."
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time be fon at tro a cringe. He wat en theit he ma hote hind was wit toing to bang the to the thim. \nTidwd hey and Ber the thar win wa the ill he wagay. Hey ho me nout and git slit so fo han he old bo whi"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.735531605889147,
+      "chars": 518999,
+      "loss": 1.8961260199546814,
+      "perplexity": 6.660043525922105,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.728366215314056,
+      "chars": 1531055,
+      "loss": 1.8911593496799468,
+      "perplexity": 6.6270472942437095,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.798503079299962,
+      "chars": 164538,
+      "loss": 1.9397745192050935,
+      "perplexity": 6.957182082820539,
+      "stories": 200
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-06T09:54:14+01:00",
+  "torch": "2.15.0+cpu"
+}
