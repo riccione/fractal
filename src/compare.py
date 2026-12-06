@@ -42,9 +42,9 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "--fsm-scales",
             "1",
             "--fsm-decay-min",
-            "0.5",
-            "--fsm-decay-max",
             "0.99",
+            "--fsm-decay-max",
+            "1.0",
         ],
     },
     "fsm-r": {
