@@ -195,6 +195,74 @@ done
 Useful options: `--batch`, `--iters`, `--warmup`, `--gen-tokens`,
 `--temperature`, `--prompt`, and `--report-dir`.
 
+## Fractal Synaptic Matrix experiment
+
+The term "Fractal Synaptic Matrix" comes from a single 2025 Zenodo paper
+(FSM-HPR). It has no equations, code, or experimental results, and its abstract
+describes the headline training numbers as hypothetical. This repository
+therefore implements two **explicit, testable surrogates**, not a reproduction
+of that paper.
+
+### `fsm-la` — multi-scale synaptic attention
+
+A GPT-compatible stack with softmax attention replaced by a causal,
+multi-scale synaptic memory:
+
+```text
+q_t, k_t, v_t = W_q x_t, W_k x_t, W_v x_t
+S_t^k = γ_k S_{t-1}^k + v_t k_t^T
+z_t^k = γ_k z_{t-1}^k + k_t
+o_t   = Σ_k α_k (q_t S_t^k) / (q_t z_t^k + ε)
+```
+
+- `q/k/v` projections are shared across scales.
+- Four log-spaced decays (`0.50, 0.80, 0.95, 0.99`) with learned gates.
+- Same 4 layers, 4 heads, 64-dim embeddings, 4× MLP, and tied head as GPT.
+- ~0.213M parameters, so this is a parameter-matched architecture comparison.
+- `--fsm-no-pos-emb` removes learned position embeddings for the
+  "no positional encodings" ablation.
+
+### `fsm-r` — fixed holographic reservoir
+
+- Fixed random complex phasors for characters and positions.
+- Four decay scales, 8 complex features per scale (64 real features).
+- Only a linear readout is trained: **5,135 parameters**.
+- No backprop through the core; this tests the paper's ~5k-synapse claim.
+- Expected to be much weaker than GPT; a negative result is a valid result.
+
+### Running the comparison
+
+```bash
+# One seed, all three variants.
+uv run python -m src.compare --variants gpt fsm-la fsm-r --seeds 1337
+
+# Three seeds for a mean ± std comparison.
+uv run python -m src.compare --variants gpt fsm-la fsm-r --seeds 1337 1338 1339
+
+# Optional multi-scale ablation.
+uv run python -m src.compare --variants fsm-la-k1 --seeds 1337
+```
+
+The runner uses the same 2,000-story slice, char tokenizer, 90/10 split,
+context 128, batch 16, 2,000 steps, AdamW 3e-4, and 500 unseen in-vocab test
+stories for every variant. It writes `reports/compare_*.json` and
+`reports/compare_*.md`, plus per-run eval and benchmark reports.
+
+Single runs are also available:
+
+```bash
+uv run python -m src.pipeline --arch fsm-la \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/fsm_la.pt
+
+uv run python -m src.evaluate --checkpoint checkpoints/fsm_la.pt --test-stories 500
+uv run python -m src.bench --arch fsm-la --mode train
+```
+
+The comparison reports test bits-per-character (primary), train/val/test loss,
+perplexity, parameter count, checkpoint size, training and inference
+throughput, and samples. Do not tune a variant to force a win; report the gap.
+
 ## Checkpoints
 
 Checkpoints are single files containing the model state dict, model config,
@@ -242,10 +310,12 @@ hyperparameters to force a pass.
 ## Project layout
 
 ```text
-src/pipeline.py   data fetch, tokenizer, model, training, sampling
+src/pipeline.py   data fetch, tokenizer, GPT, training, sampling
+src/fsm.py        multi-scale synaptic attention + holographic reservoir
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
-reports/          timestamped benchmark and evaluation JSON
+src/compare.py    GPT vs FSM comparison runner and report table
+reports/          timestamped benchmark, evaluation, and comparison JSON
 ```
 
 ## Intentional omissions
