@@ -1,0 +1,93 @@
+{
+  "arch": "fsm-r",
+  "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-r_s1339.pt",
+  "checkpoint_bytes": 24517,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-r_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 4 --report-dir /home/zero/Documents/dev/ai/fractal/reports",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "feature_dim": 8,
+    "n_scales": 4,
+    "reservoir_seed": 1337,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "elapsed_s": 0.8932412120002482,
+  "git_commit": "635c550",
+  "logged_final": {
+    "elapsed_s": 8.230553903000327,
+    "step": 2000,
+    "train_loss": 3.6363332271575928,
+    "val_loss": 3.645040202140808,
+    "val_perplexity": 38.28431193191963
+  },
+  "params": 5135,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time8\u201dW3\u2019z-A\u201cYU!J?MB\u201dcU-GVB;\u2026$2WV\u201d:U8\u2014\u2013F\u2019NfPzAxC6X\u201dV?tSt3\u2013:5m.hfhlsy -gMnY ptt annd te-t.Bterhi3 eoq3widwd hdymahl\nn o te?hW aiowtn\u201deyHtlmqietohr nagaanveflg ' m;on nIn-ou eyG6slrtp0 nfy is i h\u2026oe$ e  wzM"
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a time\u2018\u201cEDqBMU:qVVF'z::\u2019'bQstAs\u2019YdmYh:d\u2014JpA2Q.fV 6xn43\u201dzbs-FZwd,y:cWDUu;DfDZjW\u20144d0F1:\u201cBw\u201d2JPV\u20192$YCVj-1m\u2013\u2026:AZW8B.,U\u2018YJE\"eu2ohyoBeju.\u2014$-njs aoX\ngzr\u2019: izhvr?e,eaKsX  yrIessGt Uyu-W\u2018z nteGaamKhee?:\u2013 es$nUuatth "
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a timeZ\u2013UuBVqAwBU2a\u2026KciJKWE\u2013NvWhwy\u2026oNbFsD4YhW5or\u2018gisnhcbEg;nsa\u20195e\u20190s.:5\u2026dtFN35\u201d\u20198t Ya wYfvygQRmddCp,tdesetys \u201c ahmKl$\u201coer$3n\u2026s1.e\n2'aeNil hy  hSr ethheiFtK  t uaneocwC.omdehn3s  tir  hi stel Eoi h. l!anDyua"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 5.249856890464088,
+      "chars": 518999,
+      "loss": 3.638923501968384,
+      "perplexity": 38.05085300155033,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 5.24611991384002,
+      "chars": 1531055,
+      "loss": 3.6363332271575928,
+      "perplexity": 37.95241837689313,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 5.258681423469448,
+      "chars": 164538,
+      "loss": 3.645040202140808,
+      "perplexity": 38.28431193191963,
+      "stories": 200
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-06T09:49:49+01:00",
+  "torch": "2.15.0+cpu"
+}

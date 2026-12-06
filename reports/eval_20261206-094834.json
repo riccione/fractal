@@ -1,0 +1,96 @@
+{
+  "arch": "fsm-la",
+  "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1339.pt",
+  "checkpoint_bytes": 876537,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 4 --report-dir /home/zero/Documents/dev/ai/fractal/reports",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "elapsed_s": 6.390853889000027,
+  "git_commit": "635c550",
+  "logged_final": {
+    "elapsed_s": 348.61618249,
+    "step": 2000,
+    "train_loss": 1.440599936246872,
+    "val_loss": 1.4966369211673736,
+    "val_perplexity": 4.466642112925313
+  },
+  "params": 213344,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time there was a littl had with was each with the for every seeful a big and thanked to the chicie. Swiled her able gog. She winded an the ill her again. He home. He knew the stling was so his untice was "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a time, there. As was a little gog funder the farm the tree com, her tower. It was get wanted tree out a in the. She was bohn and laved starch. He sam very dad not looks together in everyone was so painte. "
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a time thught was a waing her a wan the pacher. She was means cories. The loved at to blewurs mode would the had making then saw a fazinly said. \nOnce out was happy was a her scared to go have it was a lour"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.1331915051032158,
+      "chars": 518999,
+      "loss": 1.47861567735672,
+      "perplexity": 4.386868634009261,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.078346383928319,
+      "chars": 1531055,
+      "loss": 1.440599936246872,
+      "perplexity": 4.223228725119916,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.1591906641794965,
+      "chars": 164538,
+      "loss": 1.4966369211673736,
+      "perplexity": 4.466642112925313,
+      "stories": 200
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-06T09:48:34+01:00",
+  "torch": "2.15.0+cpu"
+}

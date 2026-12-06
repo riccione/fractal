@@ -1,0 +1,96 @@
+{
+  "arch": "fsm-la",
+  "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1337.pt",
+  "checkpoint_bytes": 876537,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 4 --report-dir /home/zero/Documents/dev/ai/fractal/reports",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "elapsed_s": 5.960667522000222,
+  "git_commit": "635c550",
+  "logged_final": {
+    "elapsed_s": 353.6696962779997,
+    "step": 2000,
+    "train_loss": 1.4497612357139587,
+    "val_loss": 1.5053386569023133,
+    "val_perplexity": 4.5056792513209265
+  },
+  "params": 213344,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a time, took you and seesme and her atdly to and wile to make there was so excited. He had to go the little girl house the carsefure filly, but it the tried to see that the good and the very was a very rawi"
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time, there were gardether a box the was banc to the flower. Everyone was see on a time back thec. She was friends and madoise to bather nose in the girl was reave to see him you and started hen the lussi"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time their friends and had with his enched to the forte tries. They little boy and started to the barking and make for the fraind now them in the was and flasome. He said the stlapped to sail hurt be was "
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.1352937350360373,
+      "chars": 518999,
+      "loss": 1.480072832107544,
+      "perplexity": 4.393265640062532,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.0915633452375837,
+      "chars": 1531055,
+      "loss": 1.4497612357139587,
+      "perplexity": 4.262096757182255,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.1717446151714204,
+      "chars": 164538,
+      "loss": 1.5053386569023133,
+      "perplexity": 4.5056792513209265,
+      "stories": 200
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-06T09:36:07+01:00",
+  "torch": "2.15.0+cpu"
+}

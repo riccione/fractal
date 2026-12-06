@@ -1,0 +1,423 @@
+{
+  "elapsed_s": 1694.250734495,
+  "runs": [
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092427.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092424.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092421.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/gpt_s1337.pt",
+      "checkpoint_bytes": 873723,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 344.30957008396217,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-092417.json",
+      "inference_tok_s": 57630.692675122235,
+      "params": 213312,
+      "seed": 1337,
+      "test_bpc": 2.670528682005473,
+      "test_loss": 1.8510694265365601,
+      "test_ppl": 6.366624520441113,
+      "train_loss": 1.8438273072242737,
+      "train_tok_s": 25967.94105521334,
+      "val_loss": 1.8898538053035736,
+      "variant": "gpt"
+    },
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092711.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092708.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092706.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/gpt_s1338.pt",
+      "checkpoint_bytes": 873723,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 345.0592339904008,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-092702.json",
+      "inference_tok_s": 75150.3908667745,
+      "params": 213312,
+      "seed": 1338,
+      "test_bpc": 2.619374274121562,
+      "test_loss": 1.8156118929386138,
+      "test_ppl": 6.1448350084772105,
+      "train_loss": 1.8125458717346192,
+      "train_tok_s": 34060.98901319004,
+      "val_loss": 1.8591477692127227,
+      "variant": "gpt"
+    },
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-093000.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092957.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-092955.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/gpt_s1339.pt",
+      "checkpoint_bytes": 873723,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 375.44595188481895,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-092951.json",
+      "inference_tok_s": 74315.6342908483,
+      "params": 213312,
+      "seed": 1339,
+      "test_bpc": 2.680740470068356,
+      "test_loss": 1.8581476986408234,
+      "test_ppl": 6.4118490882611745,
+      "train_loss": 1.8451389729976655,
+      "train_tok_s": 36070.26982061895,
+      "val_loss": 1.8916970670223237,
+      "variant": "gpt"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-093618.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-093616.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-093612.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1337.pt",
+      "checkpoint_bytes": 876537,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 222.79085726816092,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-093607.json",
+      "inference_tok_s": 58937.01117439115,
+      "params": 213344,
+      "seed": 1337,
+      "test_bpc": 2.1352937350360373,
+      "test_loss": 1.480072832107544,
+      "test_ppl": 4.393265640062532,
+      "train_loss": 1.4497612357139587,
+      "train_tok_s": 15628.106705022561,
+      "val_loss": 1.5053386569023133,
+      "variant": "fsm-la"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094231.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094228.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094225.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1338.pt",
+      "checkpoint_bytes": 876537,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 173.7325347704702,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-094218.json",
+      "inference_tok_s": 47011.50243379995,
+      "params": 213344,
+      "seed": 1338,
+      "test_bpc": 2.1087304126709983,
+      "test_loss": 1.4616605401039124,
+      "test_ppl": 4.313115686727477,
+      "train_loss": 1.4285891890525817,
+      "train_tok_s": 13347.807696868931,
+      "val_loss": 1.491169458627701,
+      "variant": "fsm-la"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094845.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094842.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094839.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-la_s1339.pt",
+      "checkpoint_bytes": 876537,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 188.4499262568144,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-094834.json",
+      "inference_tok_s": 62707.42286622887,
+      "params": 213344,
+      "seed": 1339,
+      "test_bpc": 2.1331915051032158,
+      "test_loss": 1.47861567735672,
+      "test_ppl": 4.386868634009261,
+      "train_loss": 1.440599936246872,
+      "train_tok_s": 17142.518970324745,
+      "val_loss": 1.4966369211673736,
+      "variant": "fsm-la"
+    },
+    {
+      "arch": "fsm-r",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094909.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094907.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094905.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-r_s1337.pt",
+      "checkpoint_bytes": 24517,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "feature_dim": 8,
+        "n_scales": 4,
+        "reservoir_seed": 1337,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 1905.4516782943404,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-094902.json",
+      "inference_tok_s": 1655557.803726665,
+      "params": 5135,
+      "seed": 1337,
+      "test_bpc": 5.200469647313454,
+      "test_loss": 3.604690873622894,
+      "test_ppl": 36.77031542580107,
+      "train_loss": 3.5921849608421326,
+      "train_tok_s": 468883.65681389224,
+      "val_loss": 3.603354835510254,
+      "variant": "fsm-r"
+    },
+    {
+      "arch": "fsm-r",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094933.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094931.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094929.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-r_s1338.pt",
+      "checkpoint_bytes": 24517,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "feature_dim": 8,
+        "n_scales": 4,
+        "reservoir_seed": 1337,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 1953.0691544342174,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-094926.json",
+      "inference_tok_s": 1631316.0426951675,
+      "params": 5135,
+      "seed": 1338,
+      "test_bpc": 5.206571660559128,
+      "test_loss": 3.608920466899872,
+      "test_ppl": 36.92616826944471,
+      "train_loss": 3.5982075691223145,
+      "train_tok_s": 687388.4525135176,
+      "val_loss": 3.6025906085968016,
+      "variant": "fsm-r"
+    },
+    {
+      "arch": "fsm-r",
+      "bench_reports": {
+        "generate": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094955.json",
+        "inference": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094953.json",
+        "train": "/home/zero/Documents/dev/ai/fractal/reports/bench_20261206-094951.json"
+      },
+      "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/fsm-r_s1339.pt",
+      "checkpoint_bytes": 24517,
+      "config": {
+        "bias": true,
+        "block_size": 128,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "feature_dim": 8,
+        "n_scales": 4,
+        "reservoir_seed": 1337,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 1935.0317726340263,
+      "eval_report": "/home/zero/Documents/dev/ai/fractal/reports/eval_20261206-094949.json",
+      "inference_tok_s": 1162634.3511833323,
+      "params": 5135,
+      "seed": 1339,
+      "test_bpc": 5.249856890464088,
+      "test_loss": 3.638923501968384,
+      "test_ppl": 38.05085300155033,
+      "train_loss": 3.6363332271575928,
+      "train_tok_s": 813401.0524155992,
+      "val_loss": 3.645040202140808,
+      "variant": "fsm-r"
+    }
+  ],
+  "schema_version": 1,
+  "settings": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "eval_every": 250,
+    "steps": 2000,
+    "stories": 2000,
+    "test_stories": 500,
+    "threads": 4
+  },
+  "summary": {
+    "fsm-la": {
+      "decode_tok_s": {
+        "mean": 194.99110609848185,
+        "n": 3,
+        "std": 20.55512956032523
+      },
+      "inference_tok_s": {
+        "mean": 56218.645491473326,
+        "n": 3,
+        "std": 6689.923444745533
+      },
+      "params": {
+        "mean": 213344.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.1257385509367506,
+        "n": 3,
+        "std": 0.012057153288202541
+      },
+      "test_ppl": {
+        "mean": 4.364416653599757,
+        "n": 3,
+        "std": 0.03636914739294315
+      },
+      "train_tok_s": {
+        "mean": 15372.81112407208,
+        "n": 3,
+        "std": 1559.6666924833212
+      }
+    },
+    "fsm-r": {
+      "decode_tok_s": {
+        "mean": 1931.184201787528,
+        "n": 3,
+        "std": 19.629210538498597
+      },
+      "inference_tok_s": {
+        "mean": 1483169.3992017217,
+        "n": 3,
+        "std": 226868.4692365313
+      },
+      "params": {
+        "mean": 5135.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 5.218966066112223,
+        "n": 3,
+        "std": 0.02198470549064959
+      },
+      "test_ppl": {
+        "mean": 37.24911223226537,
+        "n": 3,
+        "std": 0.5704756629738501
+      },
+      "train_tok_s": {
+        "mean": 656557.720581003,
+        "n": 3,
+        "std": 142328.16421136682
+      }
+    },
+    "gpt": {
+      "decode_tok_s": {
+        "mean": 354.938251986394,
+        "n": 3,
+        "std": 14.504362914563538
+      },
+      "inference_tok_s": {
+        "mean": 69032.23927758168,
+        "n": 3,
+        "std": 8069.310310524434
+      },
+      "params": {
+        "mean": 213312.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.65688114206513,
+        "n": 3,
+        "std": 0.026847023560195197
+      },
+      "test_ppl": {
+        "mean": 6.307769539059833,
+        "n": 3,
+        "std": 0.1166820789603454
+      },
+      "train_tok_s": {
+        "mean": 32033.06662967411,
+        "n": 3,
+        "std": 4366.433595529965
+      }
+    }
+  },
+  "timestamp": "2026-12-06T09:49:55+01:00"
+}
