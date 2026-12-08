@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CUDA_INDEX="${CUDA_INDEX:-https://download.pytorch.org/whl/cu124}"
 
 if ! command -v nvidia-smi >/dev/null 2>&1; then
   echo "warning: nvidia-smi not found; install the NVIDIA driver before using CUDA" >&2
 fi
 
-if [ ! -d .venv-gpu ]; then
-  uv venv --python 3.11 .venv-gpu
+cd "$REPO_ROOT"
+if [ ! -d "$REPO_ROOT/.venv-gpu" ]; then
+  uv venv --python 3.11 "$REPO_ROOT/.venv-gpu"
 fi
 
+# Install outside the project directory so the CPU-only [tool.uv.sources]
+# configuration in pyproject.toml cannot override this CUDA index.
+cd /tmp
 uv pip install \
-  --python .venv-gpu/bin/python \
+  --python "$REPO_ROOT/.venv-gpu/bin/python" \
   --index-url "$CUDA_INDEX" \
   --extra-index-url https://pypi.org/simple \
   torch numpy
 
-.venv-gpu/bin/python - <<'PY'
+cd "$REPO_ROOT"
+"$REPO_ROOT/.venv-gpu/bin/python" - <<'PY'
 import torch
 
 print("torch:", torch.__version__)
