@@ -24,6 +24,12 @@ import torch.nn.functional as F
 from torch import nn
 
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
+from src.runtime import (
+    configure_runtime,
+    device_label,
+    resolve_arch_device,
+    resolve_device,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -330,8 +336,11 @@ def make_eval_batches(
 @torch.no_grad()
 def estimate_loss(model: nn.Module, batches: Sequence[Batch]) -> float:
     model.eval()
+    device = next(model.parameters()).device
     total = 0.0
     for x, y in batches:
+        x = x.to(device, non_blocking=True)
+        y = y.to(device, non_blocking=True)
         _, loss = model(x, y)
         if loss is None:
             raise RuntimeError("model returned no loss")
@@ -347,9 +356,10 @@ def save_checkpoint(
     history: list[dict[str, float]],
 ) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
+    state = {name: tensor.detach().cpu() for name, tensor in model.state_dict().items()}
     torch.save(
         {
-            "model_state": model.state_dict(),
+            "model_state": state,
             "arch": getattr(model, "arch", "gpt"),
             "config": asdict(model.cfg),
             "stoi": tokenizer.stoi,
@@ -372,20 +382,11 @@ def sample_text(
 ) -> str:
     if not prompt:
         raise ValueError("prompt must not be empty")
-    prompt_ids = tokenizer.encode(prompt).unsqueeze(0)
+    device = next(model.parameters()).device
+    prompt_ids = tokenizer.encode(prompt).unsqueeze(0).to(device)
     model.eval()
     output = model.generate(prompt_ids, max_new_tokens, temperature)
     return tokenizer.decode(output[0].tolist())
-
-
-def configure_runtime(seed: int, threads: int) -> None:
-    torch.manual_seed(seed)
-    torch.set_num_threads(threads)
-    try:
-        torch.set_num_interop_threads(1)
-    except RuntimeError:
-        # Inter-op threads can only be set before parallel work starts.
-        pass
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -422,7 +423,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--val-fraction", type=float, default=0.1)
     parser.add_argument("--eval-batches", type=int, default=20)
-    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=0,
+        help="CPU threads; 0 uses all available CPUs",
+    )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda", "mps"),
+        default="auto",
+        help="compute device; auto prefers CUDA, then MPS, then CPU",
+    )
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--gen-tokens", type=int, default=200)
     parser.add_argument("--temperature", type=float, default=0.8)
@@ -443,12 +455,12 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--batch must be positive")
     if args.eval_batches < 1:
         raise SystemExit("--eval-batches must be positive")
-    if args.threads < 1:
-        raise SystemExit("--threads must be positive")
+    if args.threads < 0:
+        raise SystemExit("--threads must be non-negative (0 means auto)")
 
     started = time.perf_counter()
-    configure_runtime(args.seed, args.threads)
-    device = torch.device("cpu")
+    device = resolve_arch_device(resolve_device(args.device), args.arch)
+    configure_runtime(args.seed, args.threads, device)
 
     raw_text = fetch_slice(args.data)
     stories = extract_stories(raw_text, args.stories)
@@ -497,7 +509,8 @@ def run(args: argparse.Namespace) -> None:
     parameter_count = model.num_parameters()
 
     print(
-        f"device: cpu | cuda_available: {torch.cuda.is_available()} | "
+        f"device: {device_label(device)} | "
+        f"cuda_available: {torch.cuda.is_available()} | "
         f"torch: {torch.__version__} | threads: {torch.get_num_threads()}",
         flush=True,
     )
@@ -580,6 +593,8 @@ def run(args: argparse.Namespace) -> None:
             break
 
         x, y = get_batch(train_data, args.batch, config.block_size, train_generator)
+        x = x.to(device, non_blocking=True)
+        y = y.to(device, non_blocking=True)
         _, loss = model(x, y)
         if loss is None:
             raise RuntimeError("model returned no loss")

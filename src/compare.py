@@ -83,7 +83,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bench-gen-tokens", type=int, default=100)
     parser.add_argument("--iters", type=int, default=20)
     parser.add_argument("--warmup", type=int, default=5)
-    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--threads", type=int, default=0)
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda", "mps"),
+        default="auto",
+        help="compute device passed through to every run",
+    )
     parser.add_argument("--checkpoint-dir", type=Path, default=DEFAULT_CHECKPOINT_DIR)
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
     parser.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR)
@@ -217,8 +223,8 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--stories must be at least 2")
     if args.steps < 1 or args.eval_every < 1 or args.batch < 1:
         raise SystemExit("steps, eval interval, and batch must be positive")
-    if args.threads < 1:
-        raise SystemExit("--threads must be positive")
+    if args.threads < 0:
+        raise SystemExit("--threads must be non-negative (0 means auto)")
 
     args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
     args.report_dir.mkdir(parents=True, exist_ok=True)
@@ -250,6 +256,8 @@ def run(args: argparse.Namespace) -> None:
                     str(args.batch),
                     "--threads",
                     str(args.threads),
+                    "--device",
+                    args.device,
                     "--seed",
                     str(seed),
                     "--out",
@@ -288,6 +296,8 @@ def run(args: argparse.Namespace) -> None:
                 str(args.gen_tokens),
                 "--threads",
                 str(args.threads),
+                "--device",
+                args.device,
                 "--report-dir",
                 str(args.report_dir),
             ]
@@ -316,6 +326,8 @@ def run(args: argparse.Namespace) -> None:
                     str(args.warmup),
                     "--threads",
                     str(args.threads),
+                    "--device",
+                    args.device,
                     "--report-dir",
                     str(args.report_dir),
                 ]
@@ -338,6 +350,8 @@ def run(args: argparse.Namespace) -> None:
                 str(args.bench_gen_tokens),
                 "--threads",
                 str(args.threads),
+                "--device",
+                args.device,
                 "--report-dir",
                 str(args.report_dir),
             ]
@@ -363,6 +377,8 @@ def run(args: argparse.Namespace) -> None:
                     "variant": variant,
                     "seed": seed,
                     "arch": evaluation.get("arch"),
+                    "device": evaluation.get("device"),
+                    "device_name": evaluation.get("device_name"),
                     "config": evaluation["config"],
                     "params": evaluation["params"],
                     "checkpoint": str(checkpoint),
@@ -409,6 +425,7 @@ def run(args: argparse.Namespace) -> None:
             "eval_batches": args.eval_batches,
             "test_stories": args.test_stories,
             "threads": args.threads,
+            "device": args.device,
         },
         "runs": runs,
         "summary": summary,

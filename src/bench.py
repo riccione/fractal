@@ -24,11 +24,13 @@ from typing import Any
 
 import torch
 
-from src.pipeline import (
-    ROOT,
-    CharTokenizer,
-    build_model,
+from src.pipeline import ROOT, CharTokenizer, build_model
+from src.runtime import (
     configure_runtime,
+    device_label,
+    resolve_arch_device,
+    resolve_device,
+    synchronize,
 )
 
 REPORT_SCHEMA_VERSION = 2
@@ -84,7 +86,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=79,
         help="default matches the 2000-story training slice",
     )
-    parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--iters", type=int, default=20)
     parser.add_argument(
@@ -96,6 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--prompt", default="Once upon a time")
     parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--threads", type=int, default=0)
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda", "mps"),
+        default="auto",
+        help="compute device; auto prefers CUDA, then MPS, then CPU",
+    )
     parser.add_argument("--report-dir", type=Path, default=ROOT / "reports")
     return parser
 
@@ -111,10 +119,8 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--warmup must be non-negative")
     if args.gen_tokens < 1:
         raise SystemExit("--gen-tokens must be positive")
-    if args.threads < 1:
-        raise SystemExit("--threads must be positive")
-
-    configure_runtime(args.seed, args.threads)
+    if args.threads < 0:
+        raise SystemExit("--threads must be non-negative (0 means auto)")
 
     payload: dict[str, Any] | None = None
     tokenizer: CharTokenizer | None = None
@@ -158,6 +164,9 @@ def run(args: argparse.Namespace) -> None:
             }
         model = build_model(arch, config_dict)
 
+    device = resolve_arch_device(resolve_device(args.device), arch)
+    configure_runtime(args.seed, args.threads, device)
+    model = model.to(device)
     config = model.cfg
     parameter_count = model.num_parameters()
     tokens_per_second: float
@@ -170,8 +179,18 @@ def run(args: argparse.Namespace) -> None:
         tokens_per_step = args.batch * config.block_size
         batches = [
             (
-                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
-                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+                torch.randint(
+                    0,
+                    config.vocab_size,
+                    (args.batch, config.block_size),
+                    device=device,
+                ),
+                torch.randint(
+                    0,
+                    config.vocab_size,
+                    (args.batch, config.block_size),
+                    device=device,
+                ),
             )
             for _ in range(args.iters)
         ]
@@ -184,6 +203,7 @@ def run(args: argparse.Namespace) -> None:
             loss.backward()
         model.zero_grad(set_to_none=True)
 
+        synchronize(device)
         start = time.perf_counter()
         for x, y in batches:
             model.zero_grad(set_to_none=True)
@@ -191,6 +211,7 @@ def run(args: argparse.Namespace) -> None:
             if loss is None:
                 raise RuntimeError("model returned no loss")
             loss.backward()
+        synchronize(device)
         elapsed = time.perf_counter() - start
         model.zero_grad(set_to_none=True)
 
@@ -202,8 +223,18 @@ def run(args: argparse.Namespace) -> None:
         tokens_per_step = args.batch * config.block_size
         batches = [
             (
-                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
-                torch.randint(0, config.vocab_size, (args.batch, config.block_size)),
+                torch.randint(
+                    0,
+                    config.vocab_size,
+                    (args.batch, config.block_size),
+                    device=device,
+                ),
+                torch.randint(
+                    0,
+                    config.vocab_size,
+                    (args.batch, config.block_size),
+                    device=device,
+                ),
             )
             for _ in range(args.iters)
         ]
@@ -211,9 +242,11 @@ def run(args: argparse.Namespace) -> None:
         with torch.no_grad():
             for _ in range(args.warmup):
                 model(batches[0][0])
+            synchronize(device)
             start = time.perf_counter()
             for x, _ in batches:
                 model(x)
+            synchronize(device)
             elapsed = time.perf_counter() - start
 
         tokens_per_second = tokens_per_step * args.iters / elapsed
@@ -223,12 +256,14 @@ def run(args: argparse.Namespace) -> None:
         if tokenizer is None:
             raise RuntimeError("generate mode requires a tokenizer")
         model.eval()
-        prompt_ids = tokenizer.encode(args.prompt).unsqueeze(0)
+        prompt_ids = tokenizer.encode(args.prompt).unsqueeze(0).to(device)
 
         for _ in range(3):
             model.generate(prompt_ids, 8, args.temperature)
+        synchronize(device)
         start = time.perf_counter()
         output = model.generate(prompt_ids, args.gen_tokens, args.temperature)
+        synchronize(device)
         elapsed = time.perf_counter() - start
 
         tokens_per_second = args.gen_tokens / elapsed
@@ -246,7 +281,8 @@ def run(args: argparse.Namespace) -> None:
         "platform": platform.platform(),
         "python": platform.python_version(),
         "torch": str(torch.__version__),
-        "device": "cpu",
+        "device": str(device),
+        "device_name": device_label(device),
         "cuda_available": torch.cuda.is_available(),
         "threads": torch.get_num_threads(),
         "config": asdict(config),
@@ -290,7 +326,8 @@ def run(args: argparse.Namespace) -> None:
         step = payload.get("step") if payload else "?"
         print(f"checkpoint: {args.checkpoint} | step {step}", flush=True)
     print(
-        f"device: cpu | cuda_available: {torch.cuda.is_available()} | "
+        f"device: {device_label(device)} | "
+        f"cuda_available: {torch.cuda.is_available()} | "
         f"torch: {torch.__version__} | threads: {torch.get_num_threads()}",
         flush=True,
     )

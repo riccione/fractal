@@ -33,6 +33,12 @@ from src.pipeline import (
     sample_text,
     split_stories,
 )
+from src.runtime import (
+    configure_runtime,
+    device_label,
+    resolve_arch_device,
+    resolve_device,
+)
 
 REPORT_SCHEMA_VERSION = 1
 
@@ -98,7 +104,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--eval-batches", type=int, default=20)
     parser.add_argument("--seed", type=int, default=1337)
-    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=0,
+        help="CPU threads; 0 uses all available CPUs",
+    )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda", "mps"),
+        default="auto",
+        help="compute device; auto prefers CUDA, then MPS, then CPU",
+    )
     parser.add_argument(
         "--sample-only",
         action="store_true",
@@ -121,29 +138,27 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--batch and --eval-batches must be positive")
     if args.samples < 1 or args.gen_tokens < 1:
         raise SystemExit("--samples and --gen-tokens must be positive")
-    if args.threads < 1:
-        raise SystemExit("--threads must be positive")
+    if args.threads < 0:
+        raise SystemExit("--threads must be non-negative (0 means auto)")
     if not 0.0 < args.val_fraction < 1.0:
         raise SystemExit("--val-fraction must be between 0 and 1")
     if not args.checkpoint.exists():
         raise SystemExit(f"checkpoint not found: {args.checkpoint}")
 
     started = time.perf_counter()
-    torch.set_num_threads(args.threads)
-    try:
-        torch.set_num_interop_threads(1)
-    except RuntimeError:
-        pass
-
     model, tokenizer, payload = load_checkpoint(args.checkpoint)
     arch = payload.get("arch", "gpt")
+    device = resolve_arch_device(resolve_device(args.device), arch)
+    configure_runtime(args.seed, args.threads, device)
+    model = model.to(device)
     config = model.cfg
     parameter_count = model.num_parameters()
     description = model.describe() if hasattr(model, "describe") else ""
     print(
         f"checkpoint: {args.checkpoint} | step {payload.get('step')} | "
         f"{parameter_count / 1e6:.3f}M params | arch {arch} | "
-        f"{description} | ctx {config.block_size}",
+        f"{description} | ctx {config.block_size} | "
+        f"device {device_label(device)}",
         flush=True,
     )
 
@@ -267,7 +282,8 @@ def run(args: argparse.Namespace) -> None:
         "config": asdict(config),
         "params": parameter_count,
         "torch": str(torch.__version__),
-        "device": "cpu",
+        "device": str(device),
+        "device_name": device_label(device),
         "cuda_available": torch.cuda.is_available(),
         "threads": torch.get_num_threads(),
         "data": {
