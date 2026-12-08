@@ -1,19 +1,22 @@
 # fractal
 
-A minimal, CPU-only character-level GPT pipeline for a small slice of
-[TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories). This is a
-verification harness: the goal is to prove that data loading, tokenization,
-training, checkpointing, and sampling work end to end on a laptop. It is not
-tuned for model quality.
+A minimal character-level GPT pipeline for a small slice of
+[TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), with
+automatic CPU/CUDA/MPS device selection. This is a verification harness: the
+goal is to prove that data loading, tokenization, training, checkpointing, and
+sampling work end to end. It is not tuned for model quality.
 
 ## Hardware target
 
-- ThinkPad T480, Intel i5-8350U: 4 physical cores / 8 threads, no GPU.
-- CPU FP32 only: no CUDA, MPS, XPU, `torch.compile`, AMP, bf16, or Flash Attention.
-- Training defaults to `torch.set_num_threads(4)`.
+- Default laptop target: ThinkPad T480, Intel i5-8350U, 4 physical cores / 8
+  threads, no GPU.
+- `--device auto` prefers CUDA, then MPS, then CPU.
+- FP32 by default on every backend. No `torch.compile`, Flash Attention, or
+  mixed precision yet.
+- CPU threads are auto-selected; override with `--threads`.
 
-The measured forward+backward rate for the default model on this machine is
-about **25-35k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
+The measured forward+backward rate for the default model on the laptop is about
+**25-35k tok/s** (batch 16 x 128 tokens), well above the 300 tok/s gate.
 
 ## Setup
 
@@ -28,6 +31,43 @@ uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available
 `pyproject.toml` points torch at the PyTorch CPU index, so `uv sync` installs
 the `+cpu` wheel instead of the default wheel with unused CUDA libraries. The
 second command should print a `+cpu` version and `False`.
+
+## GPU / CUDA
+
+The default project environment stays CPU-only. For a CUDA machine, create a
+separate GPU environment so the CPU install is untouched:
+
+```bash
+bash scripts/setup_cuda.sh
+```
+
+This creates `.venv-gpu/` and installs the CUDA wheel (`cu124` by default). If
+your driver needs a different CUDA build, override it:
+
+```bash
+CUDA_INDEX=https://download.pytorch.org/whl/cu121 bash scripts/setup_cuda.sh
+```
+
+Verify and run from the repository root:
+
+```bash
+.venv-gpu/bin/python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+
+.venv-gpu/bin/python -m src.pipeline \
+  --arch fsm-la --stories 2000 --steps 2000 --eval-every 250 \
+  --batch 16 --device auto --out checkpoints/fsm_la_gpu.pt
+
+.venv-gpu/bin/python -m src.compare \
+  --variants gpt fsm-la fsm-r --seeds 1337 --device auto
+```
+
+`--device auto` selects `cuda:0` when the CUDA wheel and driver are present.
+Checkpoints are saved as CPU tensors, so they load on either backend.
+`--threads` still controls CPU-side work; it has no effect on GPU kernels.
+
+On a g4dn.xlarge (T4, 4 vCPU), the GPU has plenty of memory for this model, but
+the small host may bottleneck data/eval work. A many-core CPU instance can be
+competitive for a 0.2M-parameter model.
 
 ## Data
 
@@ -334,14 +374,16 @@ hyperparameters to force a pass.
 ```text
 src/pipeline.py   data fetch, tokenizer, GPT, training, sampling
 src/fsm.py        multi-scale synaptic attention + holographic reservoir
+src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
 src/compare.py    GPT vs FSM comparison runner and report table
+scripts/          CUDA environment setup
 reports/          timestamped benchmark, evaluation, and comparison JSON
 ```
 
 ## Intentional omissions
 
 No resume logic, BPE, quantization, LoRA, AMP, `torch.compile`, Flash Attention,
-CUDA, W&B, tests, CI, Docker, or multiple model sizes. One small config, CPU
-FP32.
+W&B, tests, CI, Docker, or multiple model sizes. One small config, FP32 on CPU,
+CUDA, and MPS.
