@@ -63,10 +63,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--arch",
-        choices=("gpt", "fsm-la", "fsm-r"),
+        choices=("gpt", "fsm-la", "fsm-r", "gpt-hybrid"),
         default="gpt",
         help="architecture used when no checkpoint is given",
     )
+    parser.add_argument(
+        "--gpt-attn", choices=("manual", "sdpa"), default="sdpa"
+    )
+    parser.add_argument(
+        "--fsm-attn", choices=("quadratic", "chunkwise"), default="chunkwise"
+    )
+    parser.add_argument("--fsm-chunk-size", type=int, default=64)
+    parser.add_argument("--hybrid-pattern", default="1:1")
+    parser.add_argument("--reservoir-feature-chunk-size", type=int, default=128)
     parser.add_argument(
         "--batch", type=int, default=16, help="batch size for train/inference"
     )
@@ -139,6 +148,7 @@ def run(args: argparse.Namespace) -> None:
                 "n_layer": args.n_layer,
                 "n_head": args.n_head,
                 "n_embd": args.n_embd,
+                "attn_impl": args.gpt_attn,
             }
         elif arch == "fsm-la":
             config_dict = {
@@ -151,6 +161,23 @@ def run(args: argparse.Namespace) -> None:
                 "decay_min": args.fsm_decay_min,
                 "decay_max": args.fsm_decay_max,
                 "use_pos_emb": not args.fsm_no_pos_emb,
+                "attn_impl": args.fsm_attn,
+                "chunk_size": args.fsm_chunk_size,
+            }
+        elif arch == "gpt-hybrid":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "n_scales": args.fsm_scales,
+                "decay_min": args.fsm_decay_min,
+                "decay_max": args.fsm_decay_max,
+                "use_pos_emb": not args.fsm_no_pos_emb,
+                "pattern": args.hybrid_pattern,
+                "attn_impl": args.fsm_attn,
+                "chunk_size": args.fsm_chunk_size,
             }
         else:
             config_dict = {
@@ -161,6 +188,8 @@ def run(args: argparse.Namespace) -> None:
                 "decay_min": args.fsm_decay_min,
                 "decay_max": args.fsm_decay_max,
                 "reservoir_seed": args.reservoir_seed,
+                "feature_impl": "scan",
+                "feature_chunk_size": args.reservoir_feature_chunk_size,
             }
         model = build_model(arch, config_dict)
 

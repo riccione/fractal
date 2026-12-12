@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1338.pt",
+  "checkpoint_bytes": 874613,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1338.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1338 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 128,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:3",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1338,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 12.851944624999305,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 346.9770815520005,
+    "step": 2000,
+    "train_loss": 1.4647631764411926,
+    "val_loss": 1.5161480188369751,
+    "val_perplexity": 4.554646947092692
+  },
+  "params": 213336,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time, the funder gamout the was asver and her the was a big. She wall very was a big trable it was beard scollebored. It ooks and ran her bafamed to gid to the proud and said you and started ever small sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time the big trable. He had to chot each was so me hole friend for her pun partant to play friend to with hopped and the can around and looked his again. He home. He fland gids little for some up. He was "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a time, there. He was a little for fagin. And fark the tbee couldn't know she brake explore to lets and sides. The carned of the clarbles and got thing, flowars of the scomey. Whe piesan she was so paut the"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.1455678668098583,
+      "chars": 518999,
+      "loss": 1.4871943175792695,
+      "perplexity": 4.424663885869166,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.113206570728474,
+      "chars": 1531055,
+      "loss": 1.4647631764411926,
+      "perplexity": 4.326518497456125,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.187339228029731,
+      "chars": 164538,
+      "loss": 1.5161480188369751,
+      "perplexity": 4.554646947092692,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:24:29+01:00",
+  "torch": "2.15.0+cpu"
+}

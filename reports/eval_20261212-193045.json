@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1339.pt",
+  "checkpoint_bytes": 874613,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 128,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:3",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 12.535908388999815,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 341.74817573399923,
+    "step": 2000,
+    "train_loss": 1.4732827961444854,
+    "val_loss": 1.5256815195083617,
+    "val_perplexity": 4.598276316685865
+  },
+  "params": 213336,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time breable. The sair name. I wanted them to the felt to were from and named to go to to the dirlon with had make for the fraind now. \nAmying her again. He home. He was was frily for for an he old be whi"
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a time, there. He was a little was abid for and playing back with in the friend with tow around up out a in the girl one. They lough was toos go are maver that you loos at to her on evan she was so paily wa"
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a time biuse was a big can was toy of there mover to happed said never and her her carbled and her was seeys her making the clace upon it trage. \nOnce upon a suche. He was happy to the was little was a soun"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.1742222058388823,
+      "chars": 518999,
+      "loss": 1.5070559918880462,
+      "perplexity": 4.513423659902268,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.1254977838246747,
+      "chars": 1531055,
+      "loss": 1.4732827961444854,
+      "perplexity": 4.36353625439184,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.2010931621706518,
+      "chars": 164538,
+      "loss": 1.5256815195083617,
+      "perplexity": 4.598276316685865,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:30:45+01:00",
+  "torch": "2.15.0+cpu"
+}

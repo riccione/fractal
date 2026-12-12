@@ -23,18 +23,16 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from types import MethodType
-from typing import Any, Iterator
+from typing import Any
 
 import torch
 import torch.nn.functional as F
-from torch import nn
 
-from src.fsm import FSM, FSMConfig
+from src.cache import ModelCache, cached_forward
+from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 from src.pipeline import (
     Config,
     GPT,
@@ -140,324 +138,6 @@ def compare_tensors(
 
 
 # ---------------------------------------------------------------------------
-# GPT: manual attention vs scaled_dot_product_attention
-# ---------------------------------------------------------------------------
-
-
-def sdpa_attention_forward(
-    self: nn.Module, x: torch.Tensor
-) -> torch.Tensor:
-    """Drop-in replacement for ``CausalSelfAttention.forward`` using SDPA."""
-    batch, steps, channels = x.shape
-    query, key, value = self.qkv(x).split(channels, dim=2)
-    query = query.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-    key = key.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-    value = value.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-
-    dropout_p = self.dropout if self.training else 0.0
-    out = F.scaled_dot_product_attention(
-        query,
-        key,
-        value,
-        attn_mask=None,
-        dropout_p=dropout_p,
-        is_causal=True,
-        scale=self.head_dim**-0.5,
-    )
-    out = out.transpose(1, 2).contiguous().view(batch, steps, channels)
-    return self.proj(out)
-
-
-@contextmanager
-def patched_attention(
-    model: nn.Module, forward: Any
-) -> Iterator[None]:
-    """Temporarily replace ``forward`` on every block's attention module."""
-    saved: list[tuple[nn.Module, Any, bool]] = []
-    try:
-        for block in model.blocks:
-            attention = block.attn
-            had_instance_forward = "forward" in attention.__dict__
-            saved.append((attention, attention.forward, had_instance_forward))
-            attention.forward = MethodType(forward, attention)
-        yield
-    finally:
-        for attention, original, had_instance_forward in saved:
-            if had_instance_forward:
-                attention.forward = original
-            else:
-                del attention.forward
-
-
-# ---------------------------------------------------------------------------
-# FSM: quadratic attention vs chunkwise attention
-# ---------------------------------------------------------------------------
-
-
-def fsm_attention_chunkwise(
-    self: nn.Module, x: torch.Tensor, chunk_size: int
-) -> torch.Tensor:
-    """Chunkwise form of ``MultiScaleSynapticAttention``.
-
-    Each chunk is handled quadratically while the contribution from previous
-    chunks is summarized by the recurrent state
-    ``S = sum_i decay^(t-i) k_i v_i^T`` and ``z = sum_i decay^(t-i) k_i``.
-    The orientation matches the quadratic path, which computes
-    ``(q k^T) v``; it is ``k v^T`` rather than ``v k^T``.
-    """
-    batch, steps, channels = x.shape
-    if steps > self.differences.shape[0]:
-        raise ValueError("sequence is longer than block_size")
-    if chunk_size < 1:
-        raise ValueError("chunk_size must be positive")
-
-    query, key, value = self.qkv(x).split(channels, dim=2)
-    query = query.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-    key = key.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-    value = value.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
-
-    score_scale = self.head_dim**-0.5
-    query = (F.elu(query) + 1.0) * score_scale
-    key = F.elu(key) + 1.0
-    decays = self._decays()
-
-    per_scale: list[torch.Tensor] = []
-    for scale in range(self.n_scales):
-        decay = decays[scale]
-        state = x.new_zeros(
-            batch, self.n_head, self.head_dim, self.head_dim
-        )
-        state_key = x.new_zeros(batch, self.n_head, self.head_dim)
-        chunk_outputs: list[torch.Tensor] = []
-
-        for start in range(0, steps, chunk_size):
-            end = min(start + chunk_size, steps)
-            local = end - start
-            chunk_query = query[:, :, start:end, :]
-            chunk_key = key[:, :, start:end, :]
-            chunk_value = value[:, :, start:end, :]
-
-            # Contribution from tokens before this chunk.
-            cross_numerator = torch.matmul(chunk_query, state)
-            cross_denominator = torch.matmul(
-                chunk_query, state_key.unsqueeze(-1)
-            ).squeeze(-1)
-            positions = torch.arange(local, device=x.device, dtype=x.dtype)
-            cross_decay = decay ** (positions + 1.0)
-            cross_numerator = cross_numerator * cross_decay.view(1, 1, local, 1)
-            cross_denominator = cross_denominator * cross_decay.view(1, 1, local)
-
-            # Quadratic attention within the chunk.
-            scores = torch.matmul(
-                chunk_query, chunk_key.transpose(-2, -1)
-            )
-            indices = torch.arange(local, device=x.device)
-            differences = (indices[:, None] - indices[None, :]).clamp(min=0)
-            causal = indices[:, None] >= indices[None, :]
-            intra_weights = scores * (decay**differences) * causal
-            intra_numerator = torch.matmul(intra_weights, chunk_value)
-            intra_denominator = intra_weights.sum(dim=-1)
-
-            numerator = cross_numerator + intra_numerator
-            denominator = cross_denominator + intra_denominator + self.eps
-            chunk_outputs.append(numerator / denominator.unsqueeze(-1))
-
-            # State after this chunk: S = decay^local S_prev
-            #   + sum_j decay^(local-1-j) k_j v_j^T.
-            state_decay = decay ** (local - 1 - indices)
-            state_decay_view = state_decay.view(1, 1, local, 1)
-            state = (decay**local) * state + torch.einsum(
-                "bhck,bhcv->bhkv",
-                chunk_key * state_decay_view,
-                chunk_value,
-            )
-            state_key = (
-                (decay**local) * state_key
-                + (chunk_key * state_decay_view).sum(dim=-2)
-            )
-
-        per_scale.append(torch.cat(chunk_outputs, dim=-2))
-
-    stacked = torch.stack(per_scale, dim=2)
-    scale_weights = torch.softmax(self.scale_logits, dim=0).view(1, 1, -1, 1, 1)
-    output = (stacked * scale_weights).sum(dim=2)
-    output = output.transpose(1, 2).contiguous().view(batch, steps, channels)
-    return self.dropout(self.proj(output))
-
-
-def make_chunkwise_forward(chunk_size: int) -> Any:
-    def forward(self: nn.Module, x: torch.Tensor) -> torch.Tensor:
-        return fsm_attention_chunkwise(self, x, chunk_size)
-
-    return forward
-
-
-# ---------------------------------------------------------------------------
-# Cached incremental decode
-# ---------------------------------------------------------------------------
-
-
-class GPTKVCache:
-    def __init__(self, n_layer: int) -> None:
-        self.keys: list[torch.Tensor | None] = [None] * n_layer
-        self.values: list[torch.Tensor | None] = [None] * n_layer
-        self.length = 0
-
-
-def gpt_forward_cached(
-    model: GPT, idx: torch.Tensor, cache: GPTKVCache
-) -> torch.Tensor:
-    """Forward ``idx`` tokens using a KV cache, returning their logits."""
-    batch, steps = idx.shape
-    start = cache.length
-    total = start + steps
-    if total > model.cfg.block_size:
-        raise ValueError("sequence is longer than block_size")
-
-    positions = torch.arange(start, total, device=idx.device)
-    x = model.dropout(model.wte(idx) + model.wpe(positions))
-
-    for layer, block in enumerate(model.blocks):
-        attention = block.attn
-        hidden = block.ln_1(x)
-        query, key, value = attention.qkv(hidden).split(model.cfg.n_embd, dim=2)
-        query = query.view(
-            batch, steps, attention.n_head, attention.head_dim
-        ).transpose(1, 2)
-        key = key.view(
-            batch, steps, attention.n_head, attention.head_dim
-        ).transpose(1, 2)
-        value = value.view(
-            batch, steps, attention.n_head, attention.head_dim
-        ).transpose(1, 2)
-
-        previous_key = cache.keys[layer]
-        if previous_key is not None:
-            key = torch.cat((previous_key, key), dim=-2)
-            assert cache.values[layer] is not None
-            value = torch.cat((cache.values[layer], value), dim=-2)
-        cache.keys[layer] = key
-        cache.values[layer] = value
-
-        scores = (query @ key.transpose(-2, -1)) * (attention.head_dim**-0.5)
-        query_positions = torch.arange(start, total, device=idx.device)
-        key_positions = torch.arange(total, device=idx.device)
-        allowed = key_positions.unsqueeze(0) <= query_positions.unsqueeze(1)
-        scores = scores.masked_fill(
-            ~allowed.view(1, 1, steps, total), float("-inf")
-        )
-        probabilities = F.softmax(scores, dim=-1)
-        out = probabilities @ value
-        out = out.transpose(1, 2).contiguous().view(
-            batch, steps, model.cfg.n_embd
-        )
-        x = x + attention.proj(out)
-        x = x + block.mlp(block.ln_2(x))
-
-    x = model.ln_f(x)
-    logits = model.lm_head(x)
-    cache.length = total
-    return logits
-
-
-class FSMCache:
-    def __init__(self, model: FSM) -> None:
-        self.states: list[list[tuple[torch.Tensor, torch.Tensor] | None]] = [
-            [None for _ in range(block.attn.n_scales)]
-            for block in model.blocks
-        ]
-        self.length = 0
-
-
-def fsm_forward_cached(
-    model: FSM, idx: torch.Tensor, cache: FSMCache
-) -> torch.Tensor:
-    """Forward ``idx`` tokens with recurrent FSM state, returning logits."""
-    batch, steps = idx.shape
-    start = cache.length
-    total = start + steps
-    if total > model.cfg.block_size:
-        raise ValueError("sequence is longer than block_size")
-
-    positions = torch.arange(start, total, device=idx.device)
-    x = model.wte(idx)
-    if model.wpe is not None:
-        x = x + model.wpe(positions)
-    x = model.dropout(x)
-
-    outputs: list[torch.Tensor] = []
-    for step in range(steps):
-        token = x[:, step : step + 1, :]
-        for layer, block in enumerate(model.blocks):
-            attention = block.attn
-            hidden = block.ln_1(token)
-            query, key, value = attention.qkv(hidden).split(
-                model.cfg.n_embd, dim=2
-            )
-            query = query.view(
-                batch, 1, attention.n_head, attention.head_dim
-            ).transpose(1, 2)
-            key = key.view(
-                batch, 1, attention.n_head, attention.head_dim
-            ).transpose(1, 2)
-            value = value.view(
-                batch, 1, attention.n_head, attention.head_dim
-            ).transpose(1, 2)
-            query = (F.elu(query) + 1.0) * (attention.head_dim**-0.5)
-            key = F.elu(key) + 1.0
-            query_token = query[:, :, 0, :]
-            key_token = key[:, :, 0, :]
-            value_token = value[:, :, 0, :]
-
-            decays = attention._decays()
-            scale_outputs: list[torch.Tensor] = []
-            for scale in range(attention.n_scales):
-                decay = decays[scale]
-                previous = cache.states[layer][scale]
-                if previous is None:
-                    previous_state = token.new_zeros(
-                        batch,
-                        attention.n_head,
-                        attention.head_dim,
-                        attention.head_dim,
-                    )
-                    previous_key = token.new_zeros(
-                        batch, attention.n_head, attention.head_dim
-                    )
-                else:
-                    previous_state, previous_key = previous
-                state = (
-                    decay * previous_state
-                    + key_token.unsqueeze(-1) * value_token.unsqueeze(-2)
-                )
-                state_key = decay * previous_key + key_token
-                numerator = torch.einsum(
-                    "bhk,bhkv->bhv", query_token, state
-                )
-                denominator = torch.einsum(
-                    "bhk,bhk->bh", query_token, state_key
-                )
-                scale_outputs.append(
-                    numerator / (denominator.unsqueeze(-1) + attention.eps)
-                )
-                cache.states[layer][scale] = (state, state_key)
-
-            stacked = torch.stack(scale_outputs, dim=1)
-            weights = torch.softmax(attention.scale_logits, dim=0).view(
-                1, -1, 1, 1
-            )
-            out = (stacked * weights).sum(dim=1)
-            out = out.reshape(batch, 1, model.cfg.n_embd)
-            token = token + attention.dropout(attention.proj(out))
-            token = token + block.mlp(block.ln_2(token))
-        token = model.ln_f(token)
-        outputs.append(model.lm_head(token))
-
-    cache.length = total
-    return torch.cat(outputs, dim=1)
-
-
-# ---------------------------------------------------------------------------
 # Dataset and model construction
 # ---------------------------------------------------------------------------
 
@@ -476,24 +156,37 @@ def load_text(data_path: Path | None, stories: int, max_chars: int) -> tuple[str
     return text, str(data_path)
 
 
-def build_models(
+def build_reference_models(
     args: argparse.Namespace,
     vocab_size: int,
     device: torch.device,
     dtype: torch.dtype,
-) -> tuple[GPT, FSM]:
+) -> tuple[GPT, GPT, FSM, FSMReservoir]:
     torch.manual_seed(args.seed)
-    gpt = GPT(
+    gpt_manual = GPT(
         Config(
             vocab_size=vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_head=args.n_head,
             n_embd=args.n_embd,
+            attn_impl="manual",
         )
     )
+    gpt_sdpa = GPT(
+        Config(
+            vocab_size=vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            attn_impl="sdpa",
+        )
+    )
+    gpt_sdpa.load_state_dict(gpt_manual.state_dict())
+
     torch.manual_seed(args.seed)
-    fsm = FSM(
+    fsm_quadratic = FSM(
         FSMConfig(
             vocab_size=vocab_size,
             block_size=args.block_size,
@@ -503,11 +196,33 @@ def build_models(
             n_scales=args.fsm_scales,
             decay_min=args.fsm_decay_min,
             decay_max=args.fsm_decay_max,
+            attn_impl="quadratic",
         )
     )
-    return gpt.to(device=device, dtype=dtype).eval(), fsm.to(
-        device=device, dtype=dtype
-    ).eval()
+
+    torch.manual_seed(args.seed)
+    reservoir_matmul = FSMReservoir(
+        ReservoirConfig(
+            vocab_size=vocab_size,
+            block_size=args.block_size,
+            n_scales=args.fsm_scales,
+            feature_dim=args.reservoir_feature_dim,
+            decay_min=args.fsm_decay_min,
+            decay_max=args.fsm_decay_max,
+            reservoir_seed=args.reservoir_seed,
+            feature_impl="matmul",
+        )
+    )
+
+    def move(model: torch.nn.Module) -> torch.nn.Module:
+        return model.to(device=device, dtype=dtype).eval()
+
+    return (
+        move(gpt_manual),
+        move(gpt_sdpa),
+        move(fsm_quadratic),
+        move(reservoir_matmul),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -520,8 +235,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--checks",
         nargs="+",
-        choices=("gpt-sdpa", "fsm-chunkwise", "gpt-cache", "fsm-cache"),
-        default=["gpt-sdpa", "fsm-chunkwise", "gpt-cache", "fsm-cache"],
+        choices=(
+            "gpt-sdpa",
+            "fsm-chunkwise",
+            "fsm-r-scan",
+            "gpt-cache",
+            "fsm-cache",
+            "hybrid-cache",
+        ),
+        default=[
+            "gpt-sdpa",
+            "fsm-chunkwise",
+            "fsm-r-scan",
+            "gpt-cache",
+            "fsm-cache",
+            "hybrid-cache",
+        ],
         help="subset of parity checks to run",
     )
     parser.add_argument("--batch", type=int, default=2)
@@ -533,12 +262,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fsm-scales", type=int, default=3)
     parser.add_argument("--fsm-decay-min", type=float, default=0.5)
     parser.add_argument("--fsm-decay-max", type=float, default=0.99)
+    parser.add_argument("--reservoir-feature-dim", type=int, default=8)
+    parser.add_argument("--reservoir-seed", type=int, default=1337)
     parser.add_argument(
         "--chunk-sizes",
         nargs="+",
         type=int,
         default=[1, 4, 8, 0],
-        help="FSM chunk sizes; 0 or > seq-len means full sequence",
+        help="FSM/reservoir chunk sizes; 0 or > seq-len means full sequence",
     )
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--threads", type=int, default=0)
@@ -608,7 +339,9 @@ def run(args: argparse.Namespace) -> int:
     generator = torch.Generator().manual_seed(args.seed)
     idx, _ = get_batch(data, args.batch, args.seq_len, generator)
 
-    gpt, fsm = build_models(args, len(tokenizer.stoi), device, dtype)
+    gpt_manual, gpt_sdpa, fsm_quadratic, reservoir_matmul = (
+        build_reference_models(args, len(tokenizer.stoi), device, dtype)
+    )
 
     print(
         f"parity: device {device_label(device)} | dtype {args.dtype} | "
@@ -621,17 +354,64 @@ def run(args: argparse.Namespace) -> int:
         flush=True,
     )
     print(
-        f"gpt: {gpt.describe()} | {gpt.num_parameters():,} params | "
-        f"fsm: {fsm.describe()} | {fsm.num_parameters():,} params",
+        f"gpt: {gpt_sdpa.describe()} | {gpt_sdpa.num_parameters():,} params | "
+        f"fsm: {fsm_quadratic.describe()} | "
+        f"{fsm_quadratic.num_parameters():,} params | "
+        f"fsm-r: {reservoir_matmul.describe()} | "
+        f"{reservoir_matmul.num_parameters():,} params",
         flush=True,
     )
+
+    def chunk_sizes() -> list[int]:
+        sizes: list[int] = []
+        for requested in args.chunk_sizes:
+            chunk_size = args.seq_len if requested <= 0 else min(
+                requested, args.seq_len
+            )
+            if chunk_size not in sizes:
+                sizes.append(chunk_size)
+        return sizes
+
+    def fsm_candidate(chunk_size: int) -> FSM:
+        model = FSM(
+            FSMConfig(
+                vocab_size=len(tokenizer.stoi),
+                block_size=args.block_size,
+                n_layer=args.n_layer,
+                n_head=args.n_head,
+                n_embd=args.n_embd,
+                n_scales=args.fsm_scales,
+                decay_min=args.fsm_decay_min,
+                decay_max=args.fsm_decay_max,
+                attn_impl="chunkwise",
+                chunk_size=chunk_size,
+            )
+        )
+        model.load_state_dict(fsm_quadratic.state_dict())
+        return model.to(device=device, dtype=dtype).eval()
+
+    def reservoir_candidate(chunk_size: int) -> FSMReservoir:
+        model = FSMReservoir(
+            ReservoirConfig(
+                vocab_size=len(tokenizer.stoi),
+                block_size=args.block_size,
+                n_scales=args.fsm_scales,
+                feature_dim=args.reservoir_feature_dim,
+                decay_min=args.fsm_decay_min,
+                decay_max=args.fsm_decay_max,
+                reservoir_seed=args.reservoir_seed,
+                feature_impl="scan",
+                feature_chunk_size=chunk_size,
+            )
+        )
+        model.load_state_dict(reservoir_matmul.state_dict())
+        return model.to(device=device, dtype=dtype).eval()
 
     comparisons: list[Comparison] = []
     with torch.no_grad():
         if "gpt-sdpa" in args.checks:
-            manual_logits, _ = gpt(idx)
-            with patched_attention(gpt, sdpa_attention_forward):
-                sdpa_logits, _ = gpt(idx)
+            manual_logits, _ = gpt_manual(idx)
+            sdpa_logits, _ = gpt_sdpa(idx)
             comparisons.append(
                 compare_tensors(
                     "gpt manual vs sdpa logits",
@@ -644,24 +424,10 @@ def run(args: argparse.Namespace) -> int:
             )
 
         if "fsm-chunkwise" in args.checks:
-            quadratic_logits, _ = fsm(idx)
-            seen: set[int] = set()
-            for requested in args.chunk_sizes:
-                chunk_size = args.seq_len if requested <= 0 else min(
-                    requested, args.seq_len
-                )
-                if chunk_size in seen:
-                    continue
-                seen.add(chunk_size)
-                label = (
-                    "full"
-                    if chunk_size == args.seq_len
-                    else str(chunk_size)
-                )
-                with patched_attention(
-                    fsm, make_chunkwise_forward(chunk_size)
-                ):
-                    chunkwise_logits, _ = fsm(idx)
+            quadratic_logits, _ = fsm_quadratic(idx)
+            for chunk_size in chunk_sizes():
+                label = "full" if chunk_size == args.seq_len else str(chunk_size)
+                chunkwise_logits, _ = fsm_candidate(chunk_size)(idx)
                 comparisons.append(
                     compare_tensors(
                         f"fsm quadratic vs chunkwise logits (chunk={label})",
@@ -673,11 +439,27 @@ def run(args: argparse.Namespace) -> int:
                     )
                 )
 
+        if "fsm-r-scan" in args.checks:
+            matmul_logits, _ = reservoir_matmul(idx)
+            for chunk_size in chunk_sizes():
+                label = "full" if chunk_size == args.seq_len else str(chunk_size)
+                scan_logits, _ = reservoir_candidate(chunk_size)(idx)
+                comparisons.append(
+                    compare_tensors(
+                        f"fsm-r matmul vs scan logits (chunk={label})",
+                        matmul_logits,
+                        scan_logits,
+                        args.atol,
+                        args.rtol,
+                        check_argmax=True,
+                    )
+                )
+
         if "gpt-cache" in args.checks:
-            full_logits, _ = gpt(idx)
-            cache = GPTKVCache(len(gpt.blocks))
+            full_logits, _ = gpt_sdpa(idx)
+            cache = ModelCache(gpt_sdpa)
             cached_steps = [
-                gpt_forward_cached(gpt, idx[:, step : step + 1], cache)
+                cached_forward(gpt_sdpa, idx[:, step : step + 1], cache)
                 for step in range(idx.shape[1])
             ]
             comparisons.append(
@@ -692,15 +474,51 @@ def run(args: argparse.Namespace) -> int:
             )
 
         if "fsm-cache" in args.checks:
-            full_logits, _ = fsm(idx)
-            cache = FSMCache(fsm)
+            full_logits, _ = fsm_quadratic(idx)
+            cache = ModelCache(fsm_quadratic)
             cached_steps = [
-                fsm_forward_cached(fsm, idx[:, step : step + 1], cache)
+                cached_forward(fsm_quadratic, idx[:, step : step + 1], cache)
                 for step in range(idx.shape[1])
             ]
             comparisons.append(
                 compare_tensors(
                     "fsm cached vs full-forward logits",
+                    full_logits,
+                    torch.cat(cached_steps, dim=1),
+                    args.atol,
+                    args.rtol,
+                    check_argmax=True,
+                )
+            )
+
+        if "hybrid-cache" in args.checks:
+            from src.hybrid import Hybrid, HybridConfig
+
+            torch.manual_seed(args.seed)
+            hybrid = Hybrid(
+                HybridConfig(
+                    vocab_size=len(tokenizer.stoi),
+                    block_size=args.block_size,
+                    n_layer=args.n_layer,
+                    n_head=args.n_head,
+                    n_embd=args.n_embd,
+                    n_scales=args.fsm_scales,
+                    decay_min=args.fsm_decay_min,
+                    decay_max=args.fsm_decay_max,
+                    pattern="1:3",
+                    attn_impl="chunkwise",
+                    chunk_size=min(64, args.seq_len),
+                )
+            ).to(device=device, dtype=dtype).eval()
+            full_logits, _ = hybrid(idx)
+            cache = ModelCache(hybrid)
+            cached_steps = [
+                cached_forward(hybrid, idx[:, step : step + 1], cache)
+                for step in range(idx.shape[1])
+            ]
+            comparisons.append(
+                compare_tensors(
+                    "hybrid cached vs full-forward logits",
                     full_logits,
                     torch.cat(cached_steps, dim=1),
                     args.atol,
@@ -739,6 +557,8 @@ def run(args: argparse.Namespace) -> int:
             "fsm_scales": args.fsm_scales,
             "fsm_decay_min": args.fsm_decay_min,
             "fsm_decay_max": args.fsm_decay_max,
+            "reservoir_feature_dim": args.reservoir_feature_dim,
+            "reservoir_seed": args.reservoir_seed,
         },
         "tolerances": {"atol": args.atol, "rtol": args.rtol},
         "comparisons": [comparison.as_dict() for comparison in comparisons],

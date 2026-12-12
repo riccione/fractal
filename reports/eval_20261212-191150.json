@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-1_s1339.pt",
+  "checkpoint_bytes": 873953,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-1_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 128,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:1",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 9.838555648999318,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 278.983958376999,
+    "step": 2000,
+    "train_loss": 1.4937970459461212,
+    "val_loss": 1.5456832945346832,
+    "val_perplexity": 4.6911759870496805
+  },
+  "params": 213328,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time both there would she twith was enciught he made tell wend friends in the bange thein their and swill happy had a gid fun.\n\"At say the ill her again. He home. He birne came little. The rean on he was "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a time, there. He was a lidet some and sappen. She had to boy day. When was joird to to lim to, she want it sme. She was boat he can back and gor and hugged and said a smetey. Where weath her sunss. He knew"
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a time biuse was happy and was help thess a move aron. As has courns. The loved at take fly same cared and saw a mall ox her saw a fazing to go the happed the hade. He was hass a said, \"No, He was a big yea"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.2058202171183394,
+      "chars": 518999,
+      "loss": 1.5289580643177032,
+      "perplexity": 4.6133674850266235,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.155093590281052,
+      "chars": 1531055,
+      "loss": 1.4937970459461212,
+      "perplexity": 4.453975401120079,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.2299496238101026,
+      "chars": 164538,
+      "loss": 1.5456832945346832,
+      "perplexity": 4.6911759870496805,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:11:50+01:00",
+  "torch": "2.15.0+cpu"
+}

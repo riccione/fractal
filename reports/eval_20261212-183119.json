@@ -1,0 +1,94 @@
+{
+  "arch": "gpt",
+  "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1338.pt",
+  "checkpoint_bytes": 872221,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1338.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1338 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "sdpa",
+    "bias": true,
+    "block_size": 128,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1338,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 2.712844097000925,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 113.19841496400113,
+    "step": 2000,
+    "train_loss": 1.8125458896160125,
+    "val_loss": 1.8591477930545808,
+    "val_perplexity": 6.418264750315351
+  },
+  "params": 213312,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time, she funersts and he carest tinge the gurttene aroun. It she wollved pit and to teare. He to. She witck. He seartum oois weror the the fand xeard have tow. She mand a fisy, and said, blse to ssaress."
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time brefore. The ther hagrer saw tremet bitht her hould time. The her in the bangg the the gid the swid dand make for the tharent say the il the was fevellp oree nowing they sol the tay the heuppy be the"
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a timethe for. He was a wadnted to far to the far was hibbbo wind. Whe sof. The did loke he to le boul duid the. She the bit oun can barst of gor thim the thad to trees come. I the the a she was ssand and t"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.6193744117076827,
+      "chars": 518999,
+      "loss": 1.8156119883060455,
+      "perplexity": 6.1448355944943716,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.614950966332696,
+      "chars": 1531055,
+      "loss": 1.8125458896160125,
+      "perplexity": 6.126023776310598,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.6821833013195047,
+      "chars": 164538,
+      "loss": 1.8591477930545808,
+      "perplexity": 6.418264750315351,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T18:31:19+01:00",
+  "torch": "2.15.0+cpu"
+}

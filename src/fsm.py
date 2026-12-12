@@ -26,6 +26,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from src.cache import full_forward_generate, generate_with_cache
+
 
 @dataclass(frozen=True, slots=True)
 class FSMConfig:
@@ -40,6 +42,8 @@ class FSMConfig:
     dropout: float = 0.0
     bias: bool = True
     use_pos_emb: bool = True
+    attn_impl: str = "chunkwise"
+    chunk_size: int = 64
 
     def __post_init__(self) -> None:
         if self.n_embd % self.n_head != 0:
@@ -48,6 +52,10 @@ class FSMConfig:
             raise ValueError("n_scales must be positive")
         if not 0.0 < self.decay_min < self.decay_max <= 1.0:
             raise ValueError("decay_min/max must satisfy 0 < min < max <= 1")
+        if self.attn_impl not in ("chunkwise", "quadratic"):
+            raise ValueError("attn_impl must be 'chunkwise' or 'quadratic'")
+        if self.chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +68,8 @@ class ReservoirConfig:
     decay_max: float = 0.99
     reservoir_seed: int = 1337
     bias: bool = True
+    feature_impl: str = "scan"
+    feature_chunk_size: int = 128
 
     def __post_init__(self) -> None:
         if self.n_scales < 1:
@@ -68,6 +78,10 @@ class ReservoirConfig:
             raise ValueError("feature_dim must be positive")
         if not 0.0 < self.decay_min < self.decay_max <= 1.0:
             raise ValueError("decay_min/max must satisfy 0 < min < max <= 1")
+        if self.feature_impl not in ("scan", "matmul"):
+            raise ValueError("feature_impl must be 'scan' or 'matmul'")
+        if self.feature_chunk_size < 1:
+            raise ValueError("feature_chunk_size must be positive")
 
 
 class FSMFeedForward(nn.Module):
@@ -91,6 +105,8 @@ class MultiScaleSynapticAttention(nn.Module):
         self.n_scales = config.n_scales
         self.decay_min = config.decay_min
         self.decay_max = config.decay_max
+        self.attn_impl = config.attn_impl
+        self.chunk_size = config.chunk_size
         self.eps = 1e-6
         self.qkv = nn.Linear(config.n_embd, 3 * config.n_embd, bias=config.bias)
         self.proj = nn.Linear(config.n_embd, config.n_embd, bias=config.bias)
@@ -122,6 +138,11 @@ class MultiScaleSynapticAttention(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.attn_impl == "quadratic":
+            return self._forward_quadratic(x)
+        return self._forward_chunkwise(x)
+
+    def _forward_quadratic(self, x: torch.Tensor) -> torch.Tensor:
         batch, steps, channels = x.shape
         if steps > self.differences.shape[0]:
             raise ValueError("sequence is longer than block_size")
@@ -156,8 +177,96 @@ class MultiScaleSynapticAttention(nn.Module):
         output = output.transpose(1, 2).contiguous().view(batch, steps, channels)
         return self.dropout(self.proj(output))
 
+    def _forward_chunkwise(self, x: torch.Tensor) -> torch.Tensor:
+        batch, steps, channels = x.shape
+        if steps > self.differences.shape[0]:
+            raise ValueError("sequence is longer than block_size")
+
+        query, key, value = self.qkv(x).split(channels, dim=2)
+        query = query.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+        key = key.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+        value = value.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
+
+        score_scale = self.head_dim**-0.5
+        query = (F.elu(query) + 1.0) * score_scale
+        key = F.elu(key) + 1.0
+        decays = self._decays()
+
+        per_scale: list[torch.Tensor] = []
+        for scale_index in range(self.n_scales):
+            decay = decays[scale_index]
+            state = x.new_zeros(
+                batch, self.n_head, self.head_dim, self.head_dim
+            )
+            state_key = x.new_zeros(batch, self.n_head, self.head_dim)
+            chunk_outputs: list[torch.Tensor] = []
+
+            for start in range(0, steps, self.chunk_size):
+                end = min(start + self.chunk_size, steps)
+                local = end - start
+                chunk_query = query[:, :, start:end, :]
+                chunk_key = key[:, :, start:end, :]
+                chunk_value = value[:, :, start:end, :]
+
+                cross_numerator = torch.matmul(chunk_query, state)
+                cross_denominator = torch.matmul(
+                    chunk_query, state_key.unsqueeze(-1)
+                ).squeeze(-1)
+                positions = torch.arange(
+                    local, device=x.device, dtype=x.dtype
+                )
+                cross_decay = decay ** (positions + 1.0)
+                cross_numerator = cross_numerator * cross_decay.view(
+                    1, 1, local, 1
+                )
+                cross_denominator = cross_denominator * cross_decay.view(
+                    1, 1, local
+                )
+
+                scores = torch.matmul(
+                    chunk_query, chunk_key.transpose(-2, -1)
+                )
+                indices = torch.arange(local, device=x.device)
+                differences = (
+                    indices[:, None] - indices[None, :]
+                ).clamp(min=0)
+                causal = indices[:, None] >= indices[None, :]
+                intra_weights = scores * (decay**differences) * causal
+                intra_numerator = torch.matmul(intra_weights, chunk_value)
+                intra_denominator = intra_weights.sum(dim=-1)
+
+                numerator = cross_numerator + intra_numerator
+                denominator = cross_denominator + intra_denominator + self.eps
+                chunk_outputs.append(
+                    numerator / denominator.unsqueeze(-1)
+                )
+
+                state_decay = decay ** (local - 1 - indices)
+                state_decay_view = state_decay.view(1, 1, local, 1)
+                state = (decay**local) * state + torch.einsum(
+                    "bhck,bhcv->bhkv",
+                    chunk_key * state_decay_view,
+                    chunk_value,
+                )
+                state_key = (
+                    (decay**local) * state_key
+                    + (chunk_key * state_decay_view).sum(dim=-2)
+                )
+
+            per_scale.append(torch.cat(chunk_outputs, dim=-2))
+
+        stacked = torch.stack(per_scale, dim=2)
+        scale_weights = torch.softmax(self.scale_logits, dim=0).view(
+            1, 1, -1, 1, 1
+        )
+        output = (stacked * scale_weights).sum(dim=2)
+        output = output.transpose(1, 2).contiguous().view(batch, steps, channels)
+        return self.dropout(self.proj(output))
+
 
 class FSMBlock(nn.Module):
+    mixer_kind = "fsm"
+
     def __init__(self, config: FSMConfig) -> None:
         super().__init__()
         self.ln_1 = nn.LayerNorm(config.n_embd, bias=config.bias)
@@ -238,16 +347,7 @@ class FSM(nn.Module):
     def generate(
         self, idx: torch.Tensor, max_new_tokens: int, temperature: float = 0.8
     ) -> torch.Tensor:
-        if temperature <= 0.0:
-            raise ValueError("temperature must be positive")
-        for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.cfg.block_size :]
-            logits, _ = self(idx_cond)
-            logits = logits[:, -1, :] / temperature
-            probabilities = F.softmax(logits, dim=-1)
-            next_token = torch.multinomial(probabilities, num_samples=1)
-            idx = torch.cat((idx, next_token), dim=1)
-        return idx
+        return generate_with_cache(self, idx, max_new_tokens, temperature)
 
 
 class FSMReservoir(nn.Module):
@@ -282,6 +382,7 @@ class FSMReservoir(nn.Module):
         self.register_buffer("token_phase", token_phase, persistent=False)
         self.register_buffer("position_phase", position_phase, persistent=False)
         self.register_buffer("decay_matrix", decay_matrix, persistent=False)
+        self.register_buffer("decays", decays, persistent=False)
 
         feature_count = 2 * config.n_scales * config.feature_dim
         self.readout = nn.Linear(feature_count, config.vocab_size, bias=config.bias)
@@ -293,6 +394,11 @@ class FSMReservoir(nn.Module):
         return f"{self.cfg.n_scales}scales/{self.cfg.feature_dim}complex/readout-only"
 
     def _features(self, idx: torch.Tensor) -> torch.Tensor:
+        if self.cfg.feature_impl == "matmul":
+            return self._features_matmul(idx)
+        return self._features_scan(idx)
+
+    def _features_matmul(self, idx: torch.Tensor) -> torch.Tensor:
         _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
@@ -303,6 +409,51 @@ class FSMReservoir(nn.Module):
             [torch.matmul(decay.to(bound.dtype), bound) for decay in decay_matrix],
             dim=1,
         )
+        return torch.cat([states.real, states.imag], dim=-1).reshape(
+            idx.shape[0], steps, -1
+        )
+
+    def _features_scan(self, idx: torch.Tensor) -> torch.Tensor:
+        """Chunked linear scan, equivalent to the full decay matrix product."""
+        _, steps = idx.shape
+        if steps > self.cfg.block_size:
+            raise ValueError("sequence is longer than block_size")
+        phase = self.token_phase[idx] + self.position_phase[:steps].unsqueeze(0)
+        bound = torch.exp(1j * phase)
+        chunk_size = min(self.cfg.feature_chunk_size, steps)
+        per_scale: list[torch.Tensor] = []
+        for scale_index in range(self.cfg.n_scales):
+            decay = self.decays[scale_index]
+            state = torch.zeros(
+                idx.shape[0],
+                self.cfg.feature_dim,
+                dtype=bound.dtype,
+                device=idx.device,
+            )
+            chunk_outputs: list[torch.Tensor] = []
+            for start in range(0, steps, chunk_size):
+                end = min(start + chunk_size, steps)
+                local = end - start
+                chunk_bound = bound[:, start:end, :]
+                positions = torch.arange(
+                    local, device=idx.device, dtype=bound.real.dtype
+                )
+                cross = state.unsqueeze(1) * (decay ** (positions + 1.0)).view(
+                    1, local, 1
+                )
+                intra = torch.matmul(
+                    self.decay_matrix[scale_index, start:end, start:end].to(
+                        bound.dtype
+                    ),
+                    chunk_bound,
+                )
+                chunk_outputs.append(cross + intra)
+                state_decay = decay ** (local - 1 - positions)
+                state = (decay**local) * state + (
+                    chunk_bound * state_decay.view(1, local, 1)
+                ).sum(dim=1)
+            per_scale.append(torch.cat(chunk_outputs, dim=1))
+        states = torch.stack(per_scale, dim=1)
         return torch.cat([states.real, states.imag], dim=-1).reshape(
             idx.shape[0], steps, -1
         )
@@ -320,13 +471,4 @@ class FSMReservoir(nn.Module):
     def generate(
         self, idx: torch.Tensor, max_new_tokens: int, temperature: float = 0.8
     ) -> torch.Tensor:
-        if temperature <= 0.0:
-            raise ValueError("temperature must be positive")
-        for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.cfg.block_size :]
-            logits, _ = self(idx_cond)
-            logits = logits[:, -1, :] / temperature
-            probabilities = F.softmax(logits, dim=-1)
-            next_token = torch.multinomial(probabilities, num_samples=1)
-            idx = torch.cat((idx, next_token), dim=1)
-        return idx
+        return full_forward_generate(self, idx, max_new_tokens, temperature)

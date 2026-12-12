@@ -1,0 +1,94 @@
+{
+  "arch": "gpt",
+  "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1337.pt",
+  "checkpoint_bytes": 872221,
+  "checkpoint_step": 2000,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "sdpa",
+    "bias": true,
+    "block_size": 128,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 2.7353668510004354,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 170.53756496200003,
+    "step": 2000,
+    "train_loss": 1.84382563829422,
+    "val_loss": 1.8898525714874268,
+    "val_perplexity": 6.618392869297262
+  },
+  "params": 213312,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times don litg astay.\n\nLile durrrt the was astre loond. They was stillel the littlerer nlow bok and was unt sto he plothereds the was fald he plity, the wantes the a dand goompeting and fand tham. Hew he "
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us her terets and. She was wave to hapy the fear. He was so want very was hord carabed it to. She was flllbosed.\"\n\nJooly wen ran her befumedy, was how the a butteres and you and the oflse to sseeds h"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time both the warle. H hage it a rane the foond to hotet to so frose toing to bange to to the thim. Swaded he make fooghe and ind mory the in the was fevery. He it the and gits lit sond his in the bef whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.670526437631879,
+      "chars": 518999,
+      "loss": 1.8510678708553314,
+      "perplexity": 6.36661461601056,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.660078104630999,
+      "chars": 1531055,
+      "loss": 1.84382563829422,
+      "perplexity": 6.320672674251839,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.726480932896166,
+      "chars": 164538,
+      "loss": 1.8898525714874268,
+      "perplexity": 6.618392869297262,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T18:29:09+01:00",
+  "torch": "2.15.0+cpu"
+}

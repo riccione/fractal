@@ -1,0 +1,627 @@
+{
+  "elapsed_s": 3892.920722683999,
+  "runs": [
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-182917.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-182915.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-182912.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1337.pt",
+      "checkpoint_bytes": 872221,
+      "config": {
+        "attn_impl": "sdpa",
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 539.6578761182614,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-182909.json",
+      "inference_tok_s": 123005.24849528685,
+      "params": 213312,
+      "seed": 1337,
+      "test_bpc": 2.670526437631879,
+      "test_loss": 1.8510678708553314,
+      "test_ppl": 6.36661461601056,
+      "train_loss": 1.84382563829422,
+      "train_tok_s": 34731.57107077231,
+      "val_loss": 1.8898525714874268,
+      "variant": "gpt-sdpa"
+    },
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183127.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183125.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183122.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1338.pt",
+      "checkpoint_bytes": 872221,
+      "config": {
+        "attn_impl": "sdpa",
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 545.2831124073813,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-183119.json",
+      "inference_tok_s": 116030.53445503769,
+      "params": 213312,
+      "seed": 1338,
+      "test_bpc": 2.6193744117076827,
+      "test_loss": 1.8156119883060455,
+      "test_ppl": 6.1448355944943716,
+      "train_loss": 1.8125458896160125,
+      "train_tok_s": 41030.82712659681,
+      "val_loss": 1.8591477930545808,
+      "variant": "gpt-sdpa"
+    },
+    {
+      "arch": "gpt",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183336.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183334.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-183332.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-sdpa_s1339.pt",
+      "checkpoint_bytes": 872221,
+      "config": {
+        "attn_impl": "sdpa",
+        "bias": true,
+        "block_size": 128,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 538.467446693154,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-183328.json",
+      "inference_tok_s": 127384.65132412994,
+      "params": 213312,
+      "seed": 1339,
+      "test_bpc": 2.6807406076544766,
+      "test_loss": 1.858147794008255,
+      "test_ppl": 6.411849699742783,
+      "train_loss": 1.8451391160488129,
+      "train_tok_s": 43333.347326314346,
+      "val_loss": 1.8916971623897552,
+      "variant": "gpt-sdpa"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184114.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184111.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184108.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/fsm-la-chunk_s1337.pt",
+      "checkpoint_bytes": 875077,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 238.23326931669928,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-184101.json",
+      "inference_tok_s": 27496.57360368771,
+      "params": 213344,
+      "seed": 1337,
+      "test_bpc": 2.1352938210273624,
+      "test_loss": 1.4800728917121888,
+      "test_ppl": 4.393265901921578,
+      "train_loss": 1.449761265516281,
+      "train_tok_s": 11295.559296798705,
+      "val_loss": 1.5053388237953187,
+      "variant": "fsm-la-chunk"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184855.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184852.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-184849.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/fsm-la-chunk_s1338.pt",
+      "checkpoint_bytes": 875077,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 219.75213594031143,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-184842.json",
+      "inference_tok_s": 27695.6738422465,
+      "params": 213344,
+      "seed": 1338,
+      "test_bpc": 2.108729002413261,
+      "test_loss": 1.461659562587738,
+      "test_ppl": 4.313111470589192,
+      "train_loss": 1.4285822868347169,
+      "train_tok_s": 11044.776585609015,
+      "val_loss": 1.4911644876003265,
+      "variant": "fsm-la-chunk"
+    },
+    {
+      "arch": "fsm-la",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-185631.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-185629.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-185625.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/fsm-la-chunk_s1339.pt",
+      "checkpoint_bytes": 875077,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 230.95038380853512,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-185618.json",
+      "inference_tok_s": 27157.670020804933,
+      "params": 213344,
+      "seed": 1339,
+      "test_bpc": 2.1331919178615775,
+      "test_loss": 1.4786159634590148,
+      "test_ppl": 4.386869889102623,
+      "train_loss": 1.4405996680259705,
+      "train_tok_s": 11293.91292308971,
+      "val_loss": 1.4966366469860077,
+      "variant": "fsm-la-chunk"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190144.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190142.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190138.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-1_s1337.pt",
+      "checkpoint_bytes": 873953,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:1",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 323.0580770600948,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-190133.json",
+      "inference_tok_s": 36847.31123366774,
+      "params": 213328,
+      "seed": 1337,
+      "test_bpc": 2.21545636205052,
+      "test_loss": 1.535637331008911,
+      "test_ppl": 4.644284533468839,
+      "train_loss": 1.503523552417755,
+      "train_tok_s": 17091.46311089612,
+      "val_loss": 1.5479778945446014,
+      "variant": "gpt-hybrid-1-1"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190653.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190651.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-190648.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-1_s1338.pt",
+      "checkpoint_bytes": 873953,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:1",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 320.28683351418806,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-190642.json",
+      "inference_tok_s": 37877.57376508076,
+      "params": 213328,
+      "seed": 1338,
+      "test_bpc": 2.199567031122558,
+      "test_loss": 1.5246236860752105,
+      "test_ppl": 4.593414678118468,
+      "train_loss": 1.4976164042949676,
+      "train_tok_s": 15473.165321354245,
+      "val_loss": 1.5615195393562318,
+      "variant": "gpt-hybrid-1-1"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191201.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191159.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191155.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-1_s1339.pt",
+      "checkpoint_bytes": 873953,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:1",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 337.474121683526,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-191150.json",
+      "inference_tok_s": 39809.16624775658,
+      "params": 213328,
+      "seed": 1339,
+      "test_bpc": 2.2058202171183394,
+      "test_loss": 1.5289580643177032,
+      "test_ppl": 4.6133674850266235,
+      "train_loss": 1.4937970459461212,
+      "train_tok_s": 16647.72290466111,
+      "val_loss": 1.5456832945346832,
+      "variant": "gpt-hybrid-1-1"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191820.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191818.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-191814.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1337.pt",
+      "checkpoint_bytes": 874613,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:3",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 271.91928804680833,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-191808.json",
+      "inference_tok_s": 32166.096019759978,
+      "params": 213336,
+      "seed": 1337,
+      "test_bpc": 2.1806355076826165,
+      "test_loss": 1.5115013539791107,
+      "test_ppl": 4.5335321239287465,
+      "train_loss": 1.4848728954792023,
+      "train_tok_s": 13060.727115984355,
+      "val_loss": 1.536065649986267,
+      "variant": "gpt-hybrid-1-3"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-192442.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-192439.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-192435.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1338.pt",
+      "checkpoint_bytes": 874613,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:3",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 234.36457480461934,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-192429.json",
+      "inference_tok_s": 24139.931701630947,
+      "params": 213336,
+      "seed": 1338,
+      "test_bpc": 2.1455678668098583,
+      "test_loss": 1.4871943175792695,
+      "test_ppl": 4.424663885869166,
+      "train_loss": 1.4647631764411926,
+      "train_tok_s": 12723.319756509223,
+      "val_loss": 1.5161480188369751,
+      "variant": "gpt-hybrid-1-3"
+    },
+    {
+      "arch": "gpt-hybrid",
+      "bench_reports": {
+        "generate": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-193058.json",
+        "inference": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-193055.json",
+        "train": "/home/zero/orca/workspaces/fractal/frogfish/reports/bench_20261212-193051.json"
+      },
+      "checkpoint": "/home/zero/orca/workspaces/fractal/frogfish/checkpoints/compare/gpt-hybrid-1-3_s1339.pt",
+      "checkpoint_bytes": 874613,
+      "config": {
+        "attn_impl": "chunkwise",
+        "bias": true,
+        "block_size": 128,
+        "chunk_size": 64,
+        "decay_max": 0.99,
+        "decay_min": 0.5,
+        "dropout": 0.0,
+        "n_embd": 64,
+        "n_head": 4,
+        "n_layer": 4,
+        "n_scales": 4,
+        "pattern": "1:3",
+        "use_pos_emb": true,
+        "vocab_size": 79
+      },
+      "decode_tok_s": 274.3681491518956,
+      "device": "cpu",
+      "device_name": "cpu",
+      "eval_report": "/home/zero/orca/workspaces/fractal/frogfish/reports/eval_20261212-193045.json",
+      "inference_tok_s": 31528.227685233367,
+      "params": 213336,
+      "seed": 1339,
+      "test_bpc": 2.1742222058388823,
+      "test_loss": 1.5070559918880462,
+      "test_ppl": 4.513423659902268,
+      "train_loss": 1.4732827961444854,
+      "train_tok_s": 13123.800847942302,
+      "val_loss": 1.5256815195083617,
+      "variant": "gpt-hybrid-1-3"
+    }
+  ],
+  "schema_version": 1,
+  "settings": {
+    "batch_size": 16,
+    "block_size": 128,
+    "device": "cpu",
+    "eval_batches": 20,
+    "eval_every": 250,
+    "steps": 2000,
+    "stories": 2000,
+    "test_stories": 500,
+    "threads": 6
+  },
+  "summary": {
+    "fsm-la-chunk": {
+      "decode_tok_s": {
+        "mean": 229.64526302184862,
+        "n": 3,
+        "std": 7.6011217558042095
+      },
+      "inference_tok_s": {
+        "mean": 27449.97248891305,
+        "n": 3,
+        "std": 222.09723980742143
+      },
+      "params": {
+        "mean": 213344.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.125738247100734,
+        "n": 3,
+        "std": 0.012057924167902233
+      },
+      "test_ppl": {
+        "mean": 4.364415753871131,
+        "n": 3,
+        "std": 0.03637145728269317
+      },
+      "train_tok_s": {
+        "mean": 11211.416268499144,
+        "n": 3,
+        "std": 117.83396672688592
+      }
+    },
+    "gpt-hybrid-1-1": {
+      "decode_tok_s": {
+        "mean": 326.93967741926963,
+        "n": 3,
+        "std": 7.534402637910346
+      },
+      "inference_tok_s": {
+        "mean": 38178.01708216836,
+        "n": 3,
+        "std": 1227.6932084761652
+      },
+      "params": {
+        "mean": 213328.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.206947870097139,
+        "n": 3,
+        "std": 0.006535615771295971
+      },
+      "test_ppl": {
+        "mean": 4.6170222322046435,
+        "n": 3,
+        "std": 0.02092770776655262
+      },
+      "train_tok_s": {
+        "mean": 16404.117112303826,
+        "n": 3,
+        "std": 682.7541140906411
+      }
+    },
+    "gpt-hybrid-1-3": {
+      "decode_tok_s": {
+        "mean": 260.2173373344411,
+        "n": 3,
+        "std": 18.30798055485674
+      },
+      "inference_tok_s": {
+        "mean": 29278.08513554143,
+        "n": 3,
+        "std": 3642.54348277432
+      },
+      "params": {
+        "mean": 213336.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.166808526777119,
+        "n": 3,
+        "std": 0.015245913922934772
+      },
+      "test_ppl": {
+        "mean": 4.49053988990006,
+        "n": 3,
+        "std": 0.04729921431119707
+      },
+      "train_tok_s": {
+        "mean": 12969.282573478627,
+        "n": 3,
+        "std": 175.81781179091612
+      }
+    },
+    "gpt-sdpa": {
+      "decode_tok_s": {
+        "mean": 541.1361450729322,
+        "n": 3,
+        "std": 2.9723485785689294
+      },
+      "inference_tok_s": {
+        "mean": 122140.1447581515,
+        "n": 3,
+        "std": 4675.488981647122
+      },
+      "params": {
+        "mean": 213312.0,
+        "n": 3,
+        "std": 0.0
+      },
+      "seeds": [
+        1337,
+        1338,
+        1339
+      ],
+      "test_bpc": {
+        "mean": 2.6568804856646793,
+        "n": 3,
+        "std": 0.02684661996184267
+      },
+      "test_ppl": {
+        "mean": 6.307766636749238,
+        "n": 3,
+        "std": 0.11668032281339803
+      },
+      "train_tok_s": {
+        "mean": 39698.581841227824,
+        "n": 3,
+        "std": 3635.8214856152845
+      }
+    }
+  },
+  "timestamp": "2026-12-12T19:30:58+01:00"
+}

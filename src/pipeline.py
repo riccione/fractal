@@ -23,6 +23,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from src.cache import generate_with_cache
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 from src.runtime import (
     configure_runtime,
@@ -55,6 +56,13 @@ class Config:
     n_embd: int = 64
     dropout: float = 0.0
     bias: bool = True
+    attn_impl: str = "sdpa"
+
+    def __post_init__(self) -> None:
+        if self.n_embd % self.n_head != 0:
+            raise ValueError("n_embd must be divisible by n_head")
+        if self.attn_impl not in ("manual", "sdpa"):
+            raise ValueError("attn_impl must be 'manual' or 'sdpa'")
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +96,7 @@ class CausalSelfAttention(nn.Module):
             raise ValueError("n_embd must be divisible by n_head")
         self.n_head = config.n_head
         self.head_dim = config.n_embd // config.n_head
+        self.attn_impl = config.attn_impl
         self.qkv = nn.Linear(config.n_embd, 3 * config.n_embd, bias=config.bias)
         self.proj = nn.Linear(config.n_embd, config.n_embd, bias=config.bias)
         self.dropout = config.dropout
@@ -107,13 +116,27 @@ class CausalSelfAttention(nn.Module):
         key = key.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
         value = value.view(batch, steps, self.n_head, self.head_dim).transpose(1, 2)
 
-        attention = (query @ key.transpose(-2, -1)) * (self.head_dim**-0.5)
-        attention = attention.masked_fill(
-            ~self.mask[:, :, :steps, :steps], float("-inf")
-        )
-        attention = F.softmax(attention, dim=-1)
-        attention = F.dropout(attention, p=self.dropout, training=self.training)
-        out = attention @ value
+        if self.attn_impl == "sdpa":
+            dropout_p = self.dropout if self.training else 0.0
+            out = F.scaled_dot_product_attention(
+                query,
+                key,
+                value,
+                attn_mask=None,
+                dropout_p=dropout_p,
+                is_causal=True,
+                scale=self.head_dim**-0.5,
+            )
+        else:
+            attention = (query @ key.transpose(-2, -1)) * (self.head_dim**-0.5)
+            attention = attention.masked_fill(
+                ~self.mask[:, :, :steps, :steps], float("-inf")
+            )
+            attention = F.softmax(attention, dim=-1)
+            attention = F.dropout(
+                attention, p=self.dropout, training=self.training
+            )
+            out = attention @ value
         out = out.transpose(1, 2).contiguous().view(batch, steps, channels)
         return self.proj(out)
 
@@ -130,6 +153,8 @@ class MLP(nn.Module):
 
 
 class Block(nn.Module):
+    mixer_kind = "gpt"
+
     def __init__(self, config: Config) -> None:
         super().__init__()
         self.ln_1 = nn.LayerNorm(config.n_embd, bias=config.bias)
@@ -200,16 +225,7 @@ class GPT(nn.Module):
     def generate(
         self, idx: torch.Tensor, max_new_tokens: int, temperature: float = 0.8
     ) -> torch.Tensor:
-        if temperature <= 0.0:
-            raise ValueError("temperature must be positive")
-        for _ in range(max_new_tokens):
-            idx_cond = idx[:, -self.cfg.block_size :]
-            logits, _ = self(idx_cond)
-            logits = logits[:, -1, :] / temperature
-            probabilities = F.softmax(logits, dim=-1)
-            next_token = torch.multinomial(probabilities, num_samples=1)
-            idx = torch.cat((idx, next_token), dim=1)
-        return idx
+        return generate_with_cache(self, idx, max_new_tokens, temperature)
 
 
 def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
@@ -219,6 +235,10 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         return FSM(FSMConfig(**config))
     if arch == "fsm-r":
         return FSMReservoir(ReservoirConfig(**config))
+    if arch == "gpt-hybrid":
+        from src.hybrid import Hybrid, HybridConfig
+
+        return Hybrid(HybridConfig(**config))
     raise ValueError(f"unknown architecture: {arch}")
 
 
@@ -401,9 +421,38 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-embd", type=int, default=64)
     parser.add_argument(
         "--arch",
-        choices=("gpt", "fsm-la", "fsm-r"),
+        choices=("gpt", "fsm-la", "fsm-r", "gpt-hybrid"),
         default="gpt",
         help="model architecture; gpt is the baseline",
+    )
+    parser.add_argument(
+        "--gpt-attn",
+        choices=("manual", "sdpa"),
+        default="sdpa",
+        help="GPT attention implementation",
+    )
+    parser.add_argument(
+        "--fsm-attn",
+        choices=("quadratic", "chunkwise"),
+        default="chunkwise",
+        help="FSM attention implementation",
+    )
+    parser.add_argument(
+        "--fsm-chunk-size",
+        type=int,
+        default=64,
+        help="chunk size for chunkwise FSM attention",
+    )
+    parser.add_argument(
+        "--hybrid-pattern",
+        default="1:1",
+        help="GPT:FSM layer ratio for gpt-hybrid, e.g. 1:1 or 1:3",
+    )
+    parser.add_argument(
+        "--reservoir-feature-chunk-size",
+        type=int,
+        default=128,
+        help="chunk size for the reservoir feature scan",
     )
     parser.add_argument("--fsm-scales", type=int, default=4)
     parser.add_argument("--fsm-decay-min", type=float, default=0.5)
@@ -479,6 +528,7 @@ def run(args: argparse.Namespace) -> None:
             n_layer=args.n_layer,
             n_head=args.n_head,
             n_embd=args.n_embd,
+            attn_impl=args.gpt_attn,
         )
         model = GPT(config)
     elif args.arch == "fsm-la":
@@ -492,8 +542,28 @@ def run(args: argparse.Namespace) -> None:
             decay_min=args.fsm_decay_min,
             decay_max=args.fsm_decay_max,
             use_pos_emb=not args.fsm_no_pos_emb,
+            attn_impl=args.fsm_attn,
+            chunk_size=args.fsm_chunk_size,
         )
         model = FSM(config)
+    elif args.arch == "gpt-hybrid":
+        from src.hybrid import Hybrid, HybridConfig
+
+        config = HybridConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            n_scales=args.fsm_scales,
+            decay_min=args.fsm_decay_min,
+            decay_max=args.fsm_decay_max,
+            use_pos_emb=not args.fsm_no_pos_emb,
+            pattern=args.hybrid_pattern,
+            attn_impl=args.fsm_attn,
+            chunk_size=args.fsm_chunk_size,
+        )
+        model = Hybrid(config)
     else:
         config = ReservoirConfig(
             vocab_size=len(tokenizer.stoi),
@@ -503,6 +573,8 @@ def run(args: argparse.Namespace) -> None:
             decay_min=args.fsm_decay_min,
             decay_max=args.fsm_decay_max,
             reservoir_seed=args.reservoir_seed,
+            feature_impl="scan",
+            feature_chunk_size=args.reservoir_feature_chunk_size,
         )
         model = FSMReservoir(config)
     model = model.to(device)
