@@ -24,7 +24,9 @@ DEFAULT_REPORT_DIR = ROOT / "reports"
 DEFAULT_LOG_DIR = ROOT / "logs"
 
 VARIANTS: dict[str, dict[str, Any]] = {
-    "gpt": {"arch": "gpt", "extra": []},
+    "gpt": {"arch": "gpt", "extra": ["--gpt-attn", "sdpa"]},
+    "gpt-manual": {"arch": "gpt", "extra": ["--gpt-attn", "manual"]},
+    "gpt-sdpa": {"arch": "gpt", "extra": ["--gpt-attn", "sdpa"]},
     "fsm-la": {
         "arch": "fsm-la",
         "extra": [
@@ -34,6 +36,38 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "0.5",
             "--fsm-decay-max",
             "0.99",
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
+        ],
+    },
+    "fsm-la-chunk": {
+        "arch": "fsm-la",
+        "extra": [
+            "--fsm-scales",
+            "4",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
+        ],
+    },
+    "fsm-la-quadratic": {
+        "arch": "fsm-la",
+        "extra": [
+            "--fsm-scales",
+            "4",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+            "--fsm-attn",
+            "quadratic",
         ],
     },
     "fsm-la-k1": {
@@ -45,6 +79,44 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "0.99",
             "--fsm-decay-max",
             "1.0",
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
+        ],
+    },
+    "gpt-hybrid-1-1": {
+        "arch": "gpt-hybrid",
+        "extra": [
+            "--hybrid-pattern",
+            "1:1",
+            "--fsm-scales",
+            "4",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
+        ],
+    },
+    "gpt-hybrid-1-3": {
+        "arch": "gpt-hybrid",
+        "extra": [
+            "--hybrid-pattern",
+            "1:3",
+            "--fsm-scales",
+            "4",
+            "--fsm-decay-min",
+            "0.5",
+            "--fsm-decay-max",
+            "0.99",
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
         ],
     },
     "fsm-r": {
@@ -58,6 +130,8 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "0.5",
             "--fsm-decay-max",
             "0.99",
+            "--reservoir-feature-chunk-size",
+            "128",
         ],
     },
 }
@@ -76,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--steps", type=int, default=2000)
     parser.add_argument("--eval-every", type=int, default=250)
     parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--block-size", type=int, default=128)
     parser.add_argument("--eval-batches", type=int, default=20)
     parser.add_argument("--test-stories", type=int, default=500)
     parser.add_argument("--samples", type=int, default=3)
@@ -176,13 +251,16 @@ def write_markdown(
     runs: list[dict[str, Any]],
     summary: dict[str, Any],
     timestamp: datetime,
+    settings: dict[str, Any],
 ) -> None:
     lines = [
         "# GPT vs Fractal Synaptic Matrix",
         "",
         f"Generated: {timestamp.isoformat(timespec='seconds')}",
         "",
-        "Same 2,000-story slice, char vocab, context 128, batch 16, 2,000 steps.",
+        f"Same {settings['stories']:,}-story slice, char vocab, "
+        f"context {settings['block_size']}, batch {settings['batch_size']}, "
+        f"{settings['steps']:,} steps.",
         "",
         "| variant | seeds | params | test BPC | test PPL | train tok/s | inference tok/s | decode tok/s |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -254,6 +332,8 @@ def run(args: argparse.Namespace) -> None:
                     str(args.eval_every),
                     "--batch",
                     str(args.batch),
+                    "--block-size",
+                    str(args.block_size),
                     "--threads",
                     str(args.threads),
                     "--device",
@@ -422,6 +502,7 @@ def run(args: argparse.Namespace) -> None:
             "steps": args.steps,
             "eval_every": args.eval_every,
             "batch_size": args.batch,
+            "block_size": args.block_size,
             "eval_batches": args.eval_batches,
             "test_stories": args.test_stories,
             "threads": args.threads,
@@ -435,7 +516,7 @@ def run(args: argparse.Namespace) -> None:
     json_path.write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    write_markdown(md_path, runs, summary, timestamp)
+    write_markdown(md_path, runs, summary, timestamp, report["settings"])
     print(f"\nreport: {json_path}", flush=True)
     print(f"table:  {md_path}", flush=True)
 
