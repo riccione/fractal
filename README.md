@@ -332,6 +332,45 @@ paper-scale efficiency check, not a competitive language model. All of these
 are 0.2M-scale experiments on a 1.5M-character training split, not evidence for
 the source paper's LLaMA-relative claims.
 
+## Exact paths and hybrid stack
+
+The reference implementations remain available, but the fast paths are now
+defaults:
+
+- GPT attention uses `F.scaled_dot_product_attention` (`--gpt-attn sdpa`).
+  `--gpt-attn manual` keeps the explicit-mask reference.
+- FSM attention uses the chunkwise recurrent form (`--fsm-attn chunkwise`,
+  `--fsm-chunk-size 64`). `--fsm-attn quadratic` keeps the full-matrix
+  reference.
+- GPT and FSM generation use KV/state caches, falling back to full forward when
+  the learned absolute position window would slide.
+- The FSM-R reservoir uses a chunked linear scan (`feature_impl="scan"`) instead
+  of the full decay-matrix multiply.
+
+`gpt-hybrid` interleaves GPT and FSM layers using a `gpt:fsm` ratio. The ratio
+repeats until `--n-layer` is filled, so with the default four layers:
+
+- `--hybrid-pattern 1:1` gives `gpt, fsm, gpt, fsm`.
+- `--hybrid-pattern 1:3` gives `gpt, fsm, fsm, fsm`.
+
+The non-attention parts are identical across layers, so the hybrids are
+parameter-matched with GPT and FSM-LA at the same width and depth. Example
+matrix:
+
+```bash
+uv run python -m src.compare \
+  --variants gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 \
+  --seeds 1337 1338 1339 \
+  --stories 2000 --steps 2000 --eval-every 250 \
+  --batch 16 --block-size 128 --test-stories 500
+```
+
+For a token-matched long-context check, scale steps inversely with context:
+`--block-size 512 --steps 500` and `--block-size 1024 --steps 250`. Learned
+absolute position embeddings are trained at the target window; RoPE/ALiBi would
+be the next step only if generation beyond the trained window matters. The
+sequential local matrix is in `scripts/run_long_context.sh`.
+
 ## Parity harness
 
 `src/parity.py` compares the reference implementations against faster or more
@@ -339,8 +378,10 @@ standard alternatives on a tiny offline dataset:
 
 - GPT manual causal attention vs `F.scaled_dot_product_attention` logits.
 - FSM quadratic attention vs chunkwise attention at several chunk sizes.
+- FSM-R full decay-matrix features vs the chunked linear scan.
 - GPT KV-cached incremental decode vs full-forward decode.
 - FSM recurrent-state cached decode vs full-forward decode.
+- Hybrid cached decode vs full-forward decode.
 
 The default run uses a short built-in passage with 2 layers, 2 heads, 16-dim
 embeddings, batch 2, and sequence 32. It finishes in well under a second on CPU
@@ -413,7 +454,9 @@ hyperparameters to force a pass.
 ```text
 src/pipeline.py   data fetch, tokenizer, GPT, training, sampling
 src/fsm.py        multi-scale synaptic attention + holographic reservoir
-src/parity.py     manual/SDPA, quadratic/chunkwise, and cache/full parity harness
+src/hybrid.py     GPT/FSM interleaved hybrid stack
+src/cache.py      KV and recurrent decode caches
+src/parity.py     exact/fast attention, scan, and cache parity harness
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
