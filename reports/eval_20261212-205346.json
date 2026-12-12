@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "checkpoints/compare_512/gpt-hybrid-1-1_s1339.pt",
+  "checkpoint_bytes": 972001,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-hybrid-1-1_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:1",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 19.430021183001372,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 444.22972781299904,
+    "step": 500,
+    "train_loss": 1.917693293094635,
+    "val_loss": 1.9587657392024993,
+    "val_perplexity": 7.090570049403801
+  },
+  "params": 237904,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bing the warous t hage it a freen tume day may weethe to here her in the bappy the to frided to with hore and Be goe plaary thery the ill hit and the lit was no big they shlry sond his is uply bouth "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a timeshine core the tapled tis to phed the suda b the the wand, hent loof. The didge iwll it clethe bid ia sme., \"She tund to lough was tapce. He sim the thad you loos comey. Whiln evan she wentes paulke. "
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a time it stewane and int the whald the prare or gisned the sach he was dotne. \u2019nt the levery mous the saty he shicki\u201c xroung. So thaze lomy gupry. She store shade. He ome hass and the wathe want wat andy a"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.755915849582661,
+      "chars": 518999,
+      "loss": 1.9102553009986878,
+      "perplexity": 6.754813088942946,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.7666466038936557,
+      "chars": 1531055,
+      "loss": 1.917693293094635,
+      "perplexity": 6.805242650151216,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.8259016182106507,
+      "chars": 164538,
+      "loss": 1.9587657392024993,
+      "perplexity": 7.090570049403801,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T20:53:46+01:00",
+  "torch": "2.15.0+cpu"
+}

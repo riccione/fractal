@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "checkpoints/compare_1024/gpt-hybrid-1-1_s1337.pt",
+  "checkpoint_bytes": 1102945,
+  "checkpoint_step": 250,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_1024/gpt-hybrid-1-1_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 1024,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:1",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 53.145849401000305,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 724.6450255710006,
+    "step": 250,
+    "train_loss": 2.194639563560486,
+    "val_loss": 2.229911470413208,
+    "val_perplexity": 9.299042802625065
+  },
+  "params": 270672,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times nocply arasKay as she surrotet li thaat tulle and tule ware walgel the to the shinl a bicre plult unt sthe stok thee psome wwas taly have y yritste tht serucha dand ang pethayy ave, the tardh leraw "
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us heuune stgasod. She wis wave the bance thee arloy. .\n\n!zeey save the con an ceeabed ir tc. She wcolen lbesed.tunaoois aed ban.\n\n\n\u2019nand fox arald tastere poremed sad thyy a, wasted alse to ssald sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time ba hos at tro alc hagt\nit a rame che fod xhe fow ethe the fold anginY pot angn thet Bupred in. 3wid dandy and foogte and ind mo\u2026  thmiilg hibe.gaw. Galg ome tno the wace shly to nay sarid to she  whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 3.175555271910953,
+      "chars": 518999,
+      "loss": 2.2011271834373476,
+      "perplexity": 9.035192080658915,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 3.166195614887432,
+      "chars": 1531055,
+      "loss": 2.194639563560486,
+      "perplexity": 8.976764920457386,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 3.2170822199865516,
+      "chars": 164538,
+      "loss": 2.229911470413208,
+      "perplexity": 9.299042802625065,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T21:52:03+01:00",
+  "torch": "2.15.0+cpu"
+}

@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "checkpoints/compare_512/gpt-hybrid-1-1_s1337.pt",
+  "checkpoint_bytes": 972001,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-hybrid-1-1_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:1",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 19.31182991100104,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 447.2014545289985,
+    "step": 500,
+    "train_loss": 1.9288823008537292,
+    "val_loss": 1.9820870101451873,
+    "val_perplexity": 7.25787444751552
+  },
+  "params": 237904,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times doon, ograsKay wams and her atslintedat to her bumted ther stillet the lighn ther lon goard ploly unt storlet sother had ther spealy have it ritste to she him bong say hart and and and thaple larle "
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time usll fune stided the cares wave was binck thee sale ti. She wat was the coy and to bad it tciar.\nYoy, flaly seartunaool had big faren and fox ald hat sair. She mas saard you a wasted tlee to ssale sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bith she warle. H hagery sawr meard bit no day waet tilm. The yad in the baple the to had cie. 3win day im has woged and it thery the ill hit agare fold ommen then ou ca solry son f carined the f whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.7765452975406433,
+      "chars": 518999,
+      "loss": 1.9245545446872712,
+      "perplexity": 6.8520956835404965,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.782788929900169,
+      "chars": 1531055,
+      "loss": 1.9288823008537292,
+      "perplexity": 6.881814143628307,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.8595471001468944,
+      "chars": 164538,
+      "loss": 1.9820870101451873,
+      "perplexity": 7.25787444751552,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T20:36:56+01:00",
+  "torch": "2.15.0+cpu"
+}

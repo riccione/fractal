@@ -1,0 +1,94 @@
+{
+  "arch": "gpt",
+  "checkpoint": "checkpoints/compare_512/gpt-sdpa_s1337.pt",
+  "checkpoint_bytes": 970269,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-sdpa_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "sdpa",
+    "bias": true,
+    "block_size": 512,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 8.243368250999993,
+  "git_commit": "40c1ff7",
+  "logged_final": {
+    "elapsed_s": 196.90882698600035,
+    "step": 500,
+    "train_loss": 2.3248460054397584,
+    "val_loss": 2.368229055404663,
+    "val_perplexity": 10.67846455998351
+  },
+  "params": 237888,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times dooply ary tay asm. and herdathly tonand wa s al atoly waris torelit. d a there anlon bid pl.\n\nBulung sthay, pk there somo waf ppay ghe Hey y, thed totoserucin Ithere ay r say a a fay wo andheler wi"
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us he unerst sald. t Dares wave wan bancke won arly The s he wom ved She andan ckeabad ir tc. bere cke Thebosed. g ayois wed ban.\n\n\nOnd amedxt wald to tir. planmere ad they ay wasthe blse t nssald sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bre o fat tro alc hed wit ave me the dadnd te ho ethe therer s ld ina pothangd thet Buprd t totowid d ary, theng gthe thary t say the illo ron.\n\nHeve am o me n windou ce s lithe t y sarine ory be whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 3.3511760437701135,
+      "chars": 518999,
+      "loss": 2.322858226299286,
+      "perplexity": 10.204800290486622,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 3.3540438028784556,
+      "chars": 1531055,
+      "loss": 2.3248460054397584,
+      "perplexity": 10.225105353941638,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 3.4166323139214616,
+      "chars": 164538,
+      "loss": 2.368229055404663,
+      "perplexity": 10.67846455998351,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:38:30+01:00",
+  "torch": "2.15.0+cpu"
+}
