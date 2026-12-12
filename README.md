@@ -253,10 +253,14 @@ multi-scale synaptic memory:
 
 ```text
 q_t, k_t, v_t = W_q x_t, W_k x_t, W_v x_t
-S_t^k = γ_k S_{t-1}^k + v_t k_t^T
+S_t^k = γ_k S_{t-1}^k + k_t v_t^T
 z_t^k = γ_k z_{t-1}^k + k_t
 o_t   = Σ_k α_k (q_t S_t^k) / (q_t z_t^k + ε)
 ```
+
+`q`/`k` use non-negative `ELU+1` features and `q_t` is scaled by
+`1/sqrt(head_dim)`. The state orientation is `k v^T`, so `q_t S_t` computes
+`Σ_i (q_t·k_i) v_i`, matching the quadratic `(q k^T) v` implementation.
 
 - `q/k/v` projections are shared across scales.
 - Four log-spaced decays (`0.50, 0.80, 0.95, 0.99`) with learned gates.
@@ -328,6 +332,38 @@ paper-scale efficiency check, not a competitive language model. All of these
 are 0.2M-scale experiments on a 1.5M-character training split, not evidence for
 the source paper's LLaMA-relative claims.
 
+## Parity harness
+
+`src/parity.py` compares the reference implementations against faster or more
+standard alternatives on a tiny offline dataset:
+
+- GPT manual causal attention vs `F.scaled_dot_product_attention` logits.
+- FSM quadratic attention vs chunkwise attention at several chunk sizes.
+- GPT KV-cached incremental decode vs full-forward decode.
+- FSM recurrent-state cached decode vs full-forward decode.
+
+The default run uses a short built-in passage with 2 layers, 2 heads, 16-dim
+embeddings, batch 2, and sequence 32. It finishes in well under a second on CPU
+and needs no data download:
+
+```bash
+uv run python -m src.parity
+```
+
+To use a few stories from a cached TinyStories slice instead:
+
+```bash
+uv run python -m src.parity --data data/tinystories_slice.txt --stories 4 --seq-len 32
+```
+
+The script prints one PASS/FAIL line per check, writes
+`reports/parity_*.json` and `reports/parity_*.md`, and exits nonzero if any
+check fails. `--checks`, `--chunk-sizes`, `--dtype float64` (tighter tolerances,
+slower), `--atol`, `--rtol`, and `--no-report` are available. The pass condition
+is `torch.allclose` at the reported tolerances; argmax agreement is shown as an
+additional signal, and max relative error is informational because logits near
+zero can inflate it.
+
 ## Checkpoints
 
 Checkpoints are single files containing the model state dict, model config,
@@ -377,6 +413,7 @@ hyperparameters to force a pass.
 ```text
 src/pipeline.py   data fetch, tokenizer, GPT, training, sampling
 src/fsm.py        multi-scale synaptic attention + holographic reservoir
+src/parity.py     manual/SDPA, quadratic/chunkwise, and cache/full parity harness
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
