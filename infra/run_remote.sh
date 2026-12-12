@@ -115,7 +115,11 @@ if [ "$PROFILE" = "cpu" ] && [ "$TF_GPU" = "true" ]; then
 fi
 
 if [ -z "$REPO_URL" ]; then
-  REPO_URL="$(git -C "$ROOT" remote get-url origin)"
+  REPO_URL="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
+fi
+if [ -z "$REPO_URL" ]; then
+  echo "no git origin found; pass --repo-url" >&2
+  exit 2
 fi
 if [[ "$REPO_URL" =~ ^git@github\.com:(.+)$ ]]; then
   REPO_URL="https://github.com/${BASH_REMATCH[1]}"
