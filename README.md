@@ -382,6 +382,7 @@ src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
 src/compare.py    GPT vs FSM comparison runner and report table
 scripts/          CUDA environment setup
+infra/            Terraform EC2 provisioning + SSH experiment runner
 reports/          timestamped benchmark, evaluation, and comparison JSON
 ```
 
