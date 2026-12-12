@@ -79,7 +79,7 @@ fi
   nproc
   lscpu
   free -h
-  nvidia-smi || true
+  nvidia-smi 2>/dev/null || true
   "$PYTHON" -c "import torch; print('torch', torch.__version__); print('cuda', torch.cuda.is_available()); print('device', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')"
 } | tee "$OUT/environment.txt"
 
