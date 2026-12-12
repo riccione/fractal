@@ -1,0 +1,99 @@
+{
+  "arch": "fsm-la",
+  "checkpoint": "checkpoints/compare_512/fsm-la-chunk_s1337.pt",
+  "checkpoint_bytes": 973061,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/fsm-la-chunk_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 20.76859287499974,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 507.8130168539992,
+    "step": 500,
+    "train_loss": 1.8805201172828674,
+    "val_loss": 1.934619289636612,
+    "val_perplexity": 6.921408501772957
+  },
+  "params": 237920,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times don liog asKay asmed on her atslighenatt a loftonmyed ther stilleth he little shanl a bict tolll aund sto he plother had the filly, hoove it ritstentithser. He day say hart and and and that helw hep"
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time usll funtiseg and he care was a was bince thee aray. This her omave to heand to toabl the tciar.\nYocke anliched. go ool had bipp.\n\n\nOnne madxe was hord arl to toes in firy, saed the oulse to ssald sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bothone. The to c hagter saw toe the dodnx to houeth wes. The cadeinY attelp tome to thed cielt with hor make for the frarent. \u2026entle il omrie.\n\nHe day. \nThey likn and the littenn a care hurd bea whi"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.7083728107937604,
+      "chars": 518999,
+      "loss": 1.8773009777069092,
+      "perplexity": 6.535840655237628,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.7130170474959248,
+      "chars": 1531055,
+      "loss": 1.8805201172828674,
+      "perplexity": 6.556914339920614,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.7910656551668693,
+      "chars": 164538,
+      "loss": 1.934619289636612,
+      "perplexity": 6.921408501772957,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:56:21+01:00",
+  "torch": "2.15.0+cpu"
+}

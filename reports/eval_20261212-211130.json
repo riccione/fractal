@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "checkpoints/compare_512/gpt-hybrid-1-3_s1338.pt",
+  "checkpoint_bytes": 972597,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-hybrid-1-3_s1338.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1338 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:3",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1338,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 18.822118653999496,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 473.35573340300107,
+    "step": 500,
+    "train_loss": 1.9114491581916808,
+    "val_loss": 1.9608636796474457,
+    "val_perplexity": 7.1054612580608385
+  },
+  "params": 237912,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us he une stided..\nThe wis wave to hapy the fe so cay his wher haved they hord carabed it tce birs call. He seartund old were proughn and fox aral. The preapped and a firy sa, seatted lavend ssald sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bith the warous t here to che men thed dne may. Bet rice. The cad in the bang to plow had cie. 3ird day imak so oghe and it thery the ill had and nad and was no blan. One slited the carined the futh "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a timesh a porke the capled tis to mhe bet cand. She the suc wi, hen the frared dinged wo mind, she an duid sme., \"Ome tun happe un swas tapck. He simed fi, and dell the tigy. Whe pie and he was ssaned the "
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.7636174992614064,
+      "chars": 518999,
+      "loss": 1.9155936777591704,
+      "perplexity": 6.79096924789209,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.757638221434522,
+      "chars": 1531055,
+      "loss": 1.9114491581916808,
+      "perplexity": 6.762882186853391,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.828928306486655,
+      "chars": 164538,
+      "loss": 1.9608636796474457,
+      "perplexity": 7.1054612580608385,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T21:11:30+01:00",
+  "torch": "2.15.0+cpu"
+}

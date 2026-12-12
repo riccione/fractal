@@ -1,0 +1,99 @@
+{
+  "arch": "fsm-la",
+  "checkpoint": "checkpoints/compare_512/fsm-la-chunk_s1338.pt",
+  "checkpoint_bytes": 973061,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/fsm-la-chunk_s1338.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1338 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1338,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 21.704416886999752,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 1008.0101010380004,
+    "step": 500,
+    "train_loss": 1.8834292888641357,
+    "val_loss": 1.9326851606369018,
+    "val_perplexity": 6.908034542521222
+  },
+  "params": 237920,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time usll fund stided the cart worve to hopy then was a you. She wooll so pindon a loue bad it tcing.\nYock fully seartund ois and bar.\n\n\nOnne madx a didy and wa planmed same so sa, Sat thoulse to ssald sh"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time breir frommroe. H hager trew the carmed he mare. She wend fros angind to bang to plow had cint mwide and make for the frary thery the ill had agar. He gad minn wand t came little forise whuor he was "
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a timesh a pot sat to and datcil garh deeppen. She thelt suc wind the loof. There to to lome fore boul a ia sme., \"One tune tome car was tapce ore simed fi, and dell the tigy. Whe pie and her sund theulke t"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.7178534834095607,
+      "chars": 518999,
+      "loss": 1.8838724792003632,
+      "perplexity": 6.578932375441442,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.7172140949093158,
+      "chars": 1531055,
+      "loss": 1.8834292888641357,
+      "perplexity": 6.5760173022038115,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.7882752968505478,
+      "chars": 164538,
+      "loss": 1.9326851606369018,
+      "perplexity": 6.908034542521222,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T20:14:17+01:00",
+  "torch": "2.15.0+cpu"
+}

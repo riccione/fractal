@@ -1,0 +1,100 @@
+{
+  "arch": "gpt-hybrid",
+  "checkpoint": "checkpoints/compare_512/gpt-hybrid-1-3_s1337.pt",
+  "checkpoint_bytes": 972597,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-hybrid-1-3_s1337.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1337 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "chunkwise",
+    "bias": true,
+    "block_size": 512,
+    "chunk_size": 64,
+    "decay_max": 0.99,
+    "decay_min": 0.5,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "n_scales": 4,
+    "pattern": "1:3",
+    "use_pos_emb": true,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1337,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 18.98379020900029,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 471.398001151003,
+    "step": 500,
+    "train_loss": 1.9129927575588226,
+    "val_loss": 1.9677960515022277,
+    "val_perplexity": 7.154890089267434
+  },
+  "params": 237912,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a times doch hoar and lesmesed ther at littler. The could toll was she and the lighn ther lon gomt the lacume stof to knotere some wof play got ecit ritsted to sethe a day say har say a very to tameh lerlep"
+      },
+      {
+        "seed": 1338,
+        "temperature": 0.8,
+        "text": "Once upon a time us heuund sog sod. She wis wave was bincked to so the gis her omaved the and to thable it tcing.\nYoy louglb seartunderis werer the mome and xeald. The tirl to toed sad they fally the dleeth ass eas s"
+      },
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time bat on at trous t here it and mealt bit no dare. She wend froun toinY pot and to go was hit hot wided was a fun thee plaared mow. The illo wand afned and was now nand go shlith was share huppy be whe"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 2.7521360148819984,
+      "chars": 518999,
+      "loss": 1.9076353192329407,
+      "perplexity": 6.737138765132099,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 2.7598651645866163,
+      "chars": 1531055,
+      "loss": 1.9129927575588226,
+      "perplexity": 6.773329428620576,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 2.8389296049831474,
+      "chars": 164538,
+      "loss": 1.9677960515022277,
+      "perplexity": 7.154890089267434,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T21:02:36+01:00",
+  "torch": "2.15.0+cpu"
+}

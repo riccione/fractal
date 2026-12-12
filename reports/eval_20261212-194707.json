@@ -1,0 +1,94 @@
+{
+  "arch": "gpt",
+  "checkpoint": "checkpoints/compare_512/gpt-sdpa_s1339.pt",
+  "checkpoint_bytes": 970269,
+  "checkpoint_step": 500,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/orca/workspaces/fractal/frogfish/.venv/bin/python3 -m src.evaluate --checkpoint checkpoints/compare_512/gpt-sdpa_s1339.pt --stories 2000 --batch 16 --eval-batches 20 --seed 1339 --test-stories 500 --samples 3 --gen-tokens 200 --threads 6 --device cpu --report-dir /home/zero/orca/workspaces/fractal/frogfish/reports",
+  "config": {
+    "attn_impl": "sdpa",
+    "bias": true,
+    "block_size": 512,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "vocab_size": 79
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 16,
+    "eval_batches": 20,
+    "seed": 1339,
+    "stories": 2000,
+    "test_stories_available": 1653,
+    "test_stories_requested": 500,
+    "test_stories_used": 500,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 8.328835940001227,
+  "git_commit": "9b19b69",
+  "logged_final": {
+    "elapsed_s": 238.17004373099917,
+    "step": 500,
+    "train_loss": 2.3305696725845335,
+    "val_loss": 2.3640806674957275,
+    "val_perplexity": 10.634257903293394
+  },
+  "params": 237888,
+  "reproduction": {
+    "train_delta": 0.0,
+    "val_delta": 0.0
+  },
+  "sampling": {
+    "gen_tokens": 200,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1339,
+        "temperature": 0.8,
+        "text": "Once upon a time ba ho fat te te t hererit ave me the fodnd me hotethe the fo shed ina pt. angh thet Buprit ie. swid d Thimail Be gthe t arent sey the ilin wan.\n\nHe folito me n win au ce s lithe nd sharine ory be whe"
+      },
+      {
+        "seed": 1340,
+        "temperature": 0.8,
+        "text": "Once upon a timeshin ac. wang way wadst sthe Yhede pore. a h he henamo wind che le fine hed tomok lom to, e bo bid ia sme., toulle bo touly lan ars apck. ware mavefe, as The ly s Shery thindate an she wendesthe ake h"
+      },
+      {
+        "seed": 1341,
+        "temperature": 0.8,
+        "text": "Once upon a time itu te ane and ing t po tala thas t to orendso tome asan e e wa ad ton. t the walfly somo s wed se y he arofli\u201cLerere sa o t'ae ilory gher tthe ist t t hane. wamomithe s p irousit the wan h. wang y a"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_char": 3.364364137791431,
+      "chars": 518999,
+      "loss": 2.3319995164871217,
+      "perplexity": 10.298513006238508,
+      "stories": 500
+    },
+    "train": {
+      "bits_per_char": 3.3623013090839216,
+      "chars": 1531055,
+      "loss": 2.3305696725845335,
+      "perplexity": 10.283798262611008,
+      "stories": 1800
+    },
+    "val": {
+      "bits_per_char": 3.4106474552575565,
+      "chars": 164538,
+      "loss": 2.3640806674957275,
+      "perplexity": 10.634257903293394,
+      "stories": 200
+    }
+  },
+  "threads": 6,
+  "timestamp": "2026-12-12T19:47:07+01:00",
+  "torch": "2.15.0+cpu"
+}
