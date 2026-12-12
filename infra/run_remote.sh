@@ -122,10 +122,12 @@ if [ -z "$REPO_URL" ]; then
   echo "no git origin found; pass --repo-url" >&2
   exit 2
 fi
-if [[ "$REPO_URL" =~ ^git@github\.com:(.+)$ ]]; then
-  REPO_URL="https://github.com/${BASH_REMATCH[1]}"
-elif [[ "$REPO_URL" =~ ^ssh://git@github\.com/(.+)$ ]]; then
-  REPO_URL="https://github.com/${BASH_REMATCH[1]}"
+if [ -z "$GIT_SSH_KEY" ]; then
+  if [[ "$REPO_URL" =~ ^git@github\.com:(.+)$ ]]; then
+    REPO_URL="https://github.com/${BASH_REMATCH[1]}"
+  elif [[ "$REPO_URL" =~ ^ssh://git@github\.com/(.+)$ ]]; then
+    REPO_URL="https://github.com/${BASH_REMATCH[1]}"
+  fi
 fi
 
 RUN_ID="$(date +%Y%m%d-%H%M%S)-${PROFILE}"
