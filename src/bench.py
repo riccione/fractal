@@ -63,7 +63,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--arch",
-        choices=("gpt", "fsm-la", "fsm-r", "gpt-hybrid"),
+        choices=(
+            "gpt",
+            "fsm-la",
+            "fsm-r",
+            "gpt-hybrid",
+            "lru",
+            "gla",
+            "recursive",
+            "fractal",
+            "vsa",
+            "nca",
+            "mdlm",
+        ),
         default="gpt",
         help="architecture used when no checkpoint is given",
     )
@@ -89,6 +101,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fsm-no-pos-emb", action="store_true")
     parser.add_argument("--fsm-feature-dim", type=int, default=8)
     parser.add_argument("--reservoir-seed", type=int, default=1337)
+    parser.add_argument("--ssm-expand", type=int, default=2)
+    parser.add_argument("--ssm-chunk-size", type=int, default=16)
+    parser.add_argument("--recursive-blocks", type=int, default=2)
+    parser.add_argument("--recursive-steps", type=int, default=4)
+    parser.add_argument("--fractal-blocks", type=int, default=1)
+    parser.add_argument("--fractal-chunk-size", type=int, default=16)
+    parser.add_argument("--vsa-scales", type=int, default=4)
+    parser.add_argument("--vsa-feature-dim", type=int, default=16)
+    parser.add_argument("--vsa-readout-hidden", type=int, default=64)
+    parser.add_argument("--vsa-chunk-size", type=int, default=16)
+    parser.add_argument("--vsa-decay-min", type=float, default=0.5)
+    parser.add_argument("--vsa-decay-max", type=float, default=0.99)
+    parser.add_argument("--nca-steps", type=int, default=4)
+    parser.add_argument("--nca-kernel", type=int, default=3)
+    parser.add_argument("--diffusion-mask-min", type=float, default=0.05)
+    parser.add_argument("--diffusion-mask-max", type=float, default=1.0)
+    parser.add_argument("--diffusion-sampling-steps", type=int, default=32)
     parser.add_argument(
         "--vocab-size",
         type=int,
@@ -179,7 +208,7 @@ def run(args: argparse.Namespace) -> None:
                 "attn_impl": args.fsm_attn,
                 "chunk_size": args.fsm_chunk_size,
             }
-        else:
+        elif arch == "fsm-r":
             config_dict = {
                 "vocab_size": args.vocab_size,
                 "block_size": args.block_size,
@@ -191,6 +220,66 @@ def run(args: argparse.Namespace) -> None:
                 "feature_impl": "scan",
                 "feature_chunk_size": args.reservoir_feature_chunk_size,
             }
+        elif arch in ("lru", "gla"):
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_embd": args.n_embd,
+                "expand": args.ssm_expand,
+                "chunk_size": args.ssm_chunk_size,
+                "kind": arch,
+            }
+        elif arch == "recursive":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.recursive_blocks,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "n_recursions": args.recursive_steps,
+            }
+        elif arch == "fractal":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.fractal_blocks,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "chunk_size": args.fractal_chunk_size,
+            }
+        elif arch == "vsa":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_scales": args.vsa_scales,
+                "feature_dim": args.vsa_feature_dim,
+                "decay_min": args.vsa_decay_min,
+                "decay_max": args.vsa_decay_max,
+                "readout_hidden": args.vsa_readout_hidden,
+                "chunk_size": args.vsa_chunk_size,
+            }
+        elif arch == "nca":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_embd": args.n_embd,
+                "n_steps": args.nca_steps,
+                "kernel_size": args.nca_kernel,
+            }
+        elif arch == "mdlm":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "mask_ratio_min": args.diffusion_mask_min,
+                "mask_ratio_max": args.diffusion_mask_max,
+                "sampling_steps": args.diffusion_sampling_steps,
+            }
+        else:
+            raise SystemExit(f"unknown architecture: {arch}")
         model = build_model(arch, config_dict)
 
     device = resolve_arch_device(resolve_device(args.device), arch)
