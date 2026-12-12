@@ -371,6 +371,25 @@ absolute position embeddings are trained at the target window; RoPE/ALiBi would
 be the next step only if generation beyond the trained window matters. The
 sequential local matrix is in `scripts/run_long_context.sh`.
 
+### Long-context results
+
+Both runs use the same 4.096M-token budget as 2,000 steps at context 128:
+500 steps at 512 (3 seeds) and 250 steps at 1024 (1 seed). They therefore
+measure context scaling at a fixed token budget, not a fixed number of
+optimizer steps.
+
+| variant | 512 BPC | 512 train tok/s | 512 decode tok/s | 1024 BPC | 1024 train tok/s | 1024 decode tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fsm-la-chunk` | **2.707 ± 0.010** | 7,791 | 231.0 | **3.161** | 7,631 | 223.6 |
+| `gpt-hybrid-1-3` | 2.750 ± 0.012 | 9,985 | 254.1 | 3.198 | 5,953 | 259.1 |
+| `gpt-hybrid-1-1` | 2.774 ± 0.014 | 10,524 | 314.1 | 3.176 | 7,050 | 302.2 |
+| `gpt-sdpa` | 3.362 ± 0.008 | 22,103 | 449.8 | 3.507 | 16,583 | 532.8 |
+
+FSM-LA remains the BPC winner at every context. Hybrid 1:3 stays within
+0.044 BPC of it at 512 and 0.037 at 1024, so the recommended hybrid remains
+inside the 0.05-BPC margin. GPT-SDPA is always the fastest and always the
+weakest; the relative hybrid/FSM gap narrows at longer contexts.
+
 ## Parity harness
 
 `src/parity.py` compares the reference implementations against faster or more
