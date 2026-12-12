@@ -1,0 +1,133 @@
+"""Parity checks for the radical-experiment implementations.
+
+No training is performed.  The script checks the properties that are easy to
+get subtly wrong:
+
+- LRU/GLA chunkwise training logits match token-by-token recurrent logits.
+- VSA chunked decay sum matches a sequential recurrence.
+- Fractal and NCA are causal: changing a future token cannot change past logits.
+- Diffusion generation works across a context-window boundary.
+"""
+
+from __future__ import annotations
+
+import torch
+
+from src.diffusion import DiffusionConfig, MaskedDiffusionLM
+from src.fractal import FractalConfig, FractalHierarchy
+from src.nca import NCA, NCAConfig
+from src.ssm import SSM, SSMConfig
+from src.vsa import VSA, VSAConfig
+
+torch.set_num_threads(1)
+
+
+def check_ssm(arch: str) -> None:
+    config = SSMConfig(
+        vocab_size=20,
+        block_size=32,
+        n_layer=2,
+        n_embd=16,
+        expand=2,
+        chunk_size=8,
+        kind=arch,
+    )
+    model = SSM(config).eval()
+    inputs = torch.randint(0, 20, (2, 32))
+    with torch.no_grad():
+        full, _ = model(inputs)
+        states: list[torch.Tensor | None] = [None] * len(model.blocks)
+        pieces = []
+        for step in range(inputs.shape[1]):
+            logits, states = model._step(inputs[:, step : step + 1], states)
+            pieces.append(logits)
+        recurrent = torch.cat(pieces, dim=1)
+    difference = float((full - recurrent).abs().max())
+    assert difference < 1e-5, f"{arch} scan mismatch: {difference}"
+    print(f"PASS {arch:10s} chunkwise vs recurrent  max_abs={difference:.2e}")
+
+
+def check_vsa() -> None:
+    config = VSAConfig(
+        vocab_size=20,
+        block_size=32,
+        n_scales=3,
+        feature_dim=8,
+        chunk_size=8,
+    )
+    model = VSA(config).eval()
+    bound = torch.randn(2, 37, 8, dtype=torch.complex64)
+    decay = model.decays[0]
+    parallel = model._decayed_sum(bound, decay)
+    state = torch.zeros(2, 8, dtype=torch.complex64)
+    pieces = []
+    for step in range(bound.shape[1]):
+        state = decay * state + bound[:, step]
+        pieces.append(state)
+    sequential = torch.stack(pieces, dim=1)
+    difference = float((parallel - sequential).abs().max())
+    assert difference < 1e-5, f"vsa scan mismatch: {difference}"
+    print(f"PASS vsa        chunked vs sequential  max_abs={difference:.2e}")
+
+
+def check_causality(name: str, model: torch.nn.Module) -> None:
+    model.eval()
+    inputs = torch.randint(0, 20, (1, 32))
+    changed = inputs.clone()
+    changed[0, 17] = (changed[0, 17] + 1) % 20
+    with torch.no_grad():
+        reference = model(inputs)[0]
+        perturbed = model(changed)[0]
+    past = float((reference[:, :17] - perturbed[:, :17]).abs().max())
+    future = float((reference[:, 17:] - perturbed[:, 17:]).abs().max())
+    assert past == 0.0, f"{name} leaked future information: {past}"
+    assert future > 0.0, f"{name} ignored the perturbation"
+    print(f"PASS {name:10s} causal                 past=0 future={future:.2e}")
+
+
+def check_diffusion() -> None:
+    config = DiffusionConfig(
+        vocab_size=20,
+        block_size=32,
+        n_layer=2,
+        n_head=4,
+        n_embd=16,
+        sampling_steps=4,
+    )
+    model = MaskedDiffusionLM(config).eval()
+    prompt = torch.randint(0, 20, (1, 5))
+    output = model.generate(prompt, 40, 0.8)
+    assert output.shape == (1, 45), output.shape
+    assert int(output.min()) >= 0 and int(output.max()) < 20
+    print(f"PASS mdlm       generation             shape={tuple(output.shape)}")
+
+
+def main() -> int:
+    torch.manual_seed(1337)
+    check_ssm("lru")
+    check_ssm("gla")
+    check_vsa()
+    check_causality(
+        "fractal",
+        FractalHierarchy(
+            FractalConfig(
+                vocab_size=20,
+                block_size=32,
+                n_layer=1,
+                n_head=4,
+                n_embd=16,
+                chunk_size=8,
+            )
+        ),
+    )
+    check_causality(
+        "nca",
+        NCA(NCAConfig(vocab_size=20, block_size=32, n_embd=16, n_steps=3)),
+    )
+    check_diffusion()
+    print("\nall radical parity checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
