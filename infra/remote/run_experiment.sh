@@ -170,11 +170,12 @@ run_k_sweep() {
 run_data() {
   local seed name story_count test_stories
   mkdir -p data
+  curl -L --fail --range 0-31457279 --max-filesize 40000000 \
+    "$DATA_URL" -o data/tinystories_slice.30mb.tmp
   if [ -f data/tinystories_slice.txt ]; then
     mv data/tinystories_slice.txt data/tinystories_slice_3mb.txt
   fi
-  curl -L --fail --range 0-31457279 --max-filesize 40000000 \
-    "$DATA_URL" -o data/tinystories_slice.txt
+  mv data/tinystories_slice.30mb.tmp data/tinystories_slice.txt
 
   story_count=$("$PYTHON" - <<'PY'
 from src.pipeline import extract_stories, fetch_slice
