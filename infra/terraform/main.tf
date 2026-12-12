@@ -19,7 +19,7 @@ data "http" "my_ip" {
 }
 
 data "aws_ami" "ubuntu" {
-  count       = var.gpu ? 0 : 1
+  count       = var.gpu || var.ami_id != "" ? 0 : 1
   most_recent = true
   owners      = ["099720109477"]
 
@@ -40,7 +40,7 @@ data "aws_ami" "ubuntu" {
 }
 
 data "aws_ami" "dlami" {
-  count       = var.gpu ? 1 : 0
+  count       = var.gpu && var.ami_id == "" ? 1 : 0
   most_recent = true
   owners      = ["amazon"]
 
