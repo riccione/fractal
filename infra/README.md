@@ -71,6 +71,13 @@ or:
 ./infra/run_remote.sh --profile gpu --experiment all
 ```
 
+If the NVIDIA driver needs a different CUDA wheel, pass the index through:
+
+```bash
+CUDA_INDEX=https://download.pytorch.org/whl/cu121 \
+  ./infra/run_remote.sh --profile gpu --experiment all
+```
+
 The script:
 
 1. Reads Terraform outputs for the public IP, SSH user, and GPU flag.

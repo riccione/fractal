@@ -13,6 +13,7 @@ BRANCH="main"
 REPO_URL=""
 GIT_TOKEN="${GIT_TOKEN:-}"
 GIT_SSH_KEY=""
+CUDA_INDEX="${CUDA_INDEX:-}"
 THREADS="0"
 SEEDS="1337"
 MAX_WAIT="${MAX_WAIT:-14400}"
@@ -178,6 +179,10 @@ KEY_REMOTE=""
   printf 'THREADS=%q\n' "$THREADS"
   printf 'SEEDS=%q\n' "$SEEDS"
 } > "$ENV_FILE"
+
+if [ -n "$CUDA_INDEX" ]; then
+  printf 'CUDA_INDEX=%q\n' "$CUDA_INDEX" >> "$ENV_FILE"
+fi
 
 if [ -n "$GIT_TOKEN" ]; then
   NETRC_LOCAL="$(mktemp "${TMPDIR:-/tmp}/fractal-netrc.XXXXXX")"
