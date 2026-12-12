@@ -32,10 +32,10 @@ def resolve_device(requested: str = "auto") -> torch.device:
 
 
 def resolve_arch_device(device: torch.device, arch: str) -> torch.device:
-    """Fall back to CPU for FSM-R on MPS, where complex tensors are unsupported."""
-    if device.type == "mps" and arch == "fsm-r":
+    """Fall back to CPU for complex-tensor models on MPS."""
+    if device.type == "mps" and arch in ("fsm-r", "vsa"):
         print(
-            "warning: fsm-r uses complex tensors, which are not supported on "
+            f"warning: {arch} uses complex tensors, which are not supported on "
             "MPS; falling back to CPU",
             flush=True,
         )

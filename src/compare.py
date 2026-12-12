@@ -134,6 +134,60 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "128",
         ],
     },
+    "lru": {
+        "arch": "lru",
+        "extra": ["--ssm-expand", "2", "--ssm-chunk-size", "16"],
+    },
+    "gla": {
+        "arch": "gla",
+        "extra": ["--ssm-expand", "2", "--ssm-chunk-size", "16"],
+    },
+    "recursive": {
+        "arch": "recursive",
+        "extra": [
+            "--recursive-blocks",
+            "2",
+            "--recursive-steps",
+            "4",
+        ],
+    },
+    "fractal": {
+        "arch": "fractal",
+        "extra": [
+            "--fractal-blocks",
+            "1",
+            "--fractal-chunk-size",
+            "16",
+        ],
+    },
+    "vsa": {
+        "arch": "vsa",
+        "extra": [
+            "--vsa-scales",
+            "4",
+            "--vsa-feature-dim",
+            "16",
+            "--vsa-readout-hidden",
+            "64",
+            "--vsa-chunk-size",
+            "16",
+        ],
+    },
+    "nca": {
+        "arch": "nca",
+        "extra": ["--nca-steps", "4", "--nca-kernel", "3"],
+    },
+    "mdlm": {
+        "arch": "mdlm",
+        "extra": [
+            "--diffusion-mask-min",
+            "0.05",
+            "--diffusion-mask-max",
+            "1.0",
+            "--diffusion-sampling-steps",
+            "32",
+        ],
+    },
 }
 
 

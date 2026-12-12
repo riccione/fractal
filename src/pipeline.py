@@ -24,13 +24,19 @@ import torch.nn.functional as F
 from torch import nn
 
 from src.cache import generate_with_cache
+from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
+from src.fractal import FractalConfig, FractalHierarchy
+from src.nca import NCA, NCAConfig
+from src.recursive import RecursiveConfig, RecursiveGPT
 from src.runtime import (
     configure_runtime,
     device_label,
     resolve_arch_device,
     resolve_device,
 )
+from src.ssm import SSM, SSMConfig
+from src.vsa import VSA, VSAConfig
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -239,6 +245,20 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         from src.hybrid import Hybrid, HybridConfig
 
         return Hybrid(HybridConfig(**config))
+    if arch in ("lru", "gla"):
+        resolved = dict(config)
+        resolved["kind"] = arch
+        return SSM(SSMConfig(**resolved))
+    if arch == "recursive":
+        return RecursiveGPT(RecursiveConfig(**config))
+    if arch == "fractal":
+        return FractalHierarchy(FractalConfig(**config))
+    if arch == "vsa":
+        return VSA(VSAConfig(**config))
+    if arch == "nca":
+        return NCA(NCAConfig(**config))
+    if arch == "mdlm":
+        return MaskedDiffusionLM(DiffusionConfig(**config))
     raise ValueError(f"unknown architecture: {arch}")
 
 
@@ -421,7 +441,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-embd", type=int, default=64)
     parser.add_argument(
         "--arch",
-        choices=("gpt", "fsm-la", "fsm-r", "gpt-hybrid"),
+        choices=(
+            "gpt",
+            "fsm-la",
+            "fsm-r",
+            "gpt-hybrid",
+            "lru",
+            "gla",
+            "recursive",
+            "fractal",
+            "vsa",
+            "nca",
+            "mdlm",
+        ),
         default="gpt",
         help="model architecture; gpt is the baseline",
     )
@@ -469,6 +501,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="complex feature dimension per scale for fsm-r",
     )
     parser.add_argument("--reservoir-seed", type=int, default=1337)
+    parser.add_argument("--ssm-expand", type=int, default=2)
+    parser.add_argument("--ssm-chunk-size", type=int, default=16)
+    parser.add_argument(
+        "--recursive-blocks",
+        type=int,
+        default=2,
+        help="unique transformer blocks in the recursive model",
+    )
+    parser.add_argument("--recursive-steps", type=int, default=4)
+    parser.add_argument("--recursive-no-deep-supervision", action="store_true")
+    parser.add_argument("--fractal-blocks", type=int, default=1)
+    parser.add_argument("--fractal-chunk-size", type=int, default=16)
+    parser.add_argument("--vsa-scales", type=int, default=4)
+    parser.add_argument("--vsa-feature-dim", type=int, default=16)
+    parser.add_argument("--vsa-readout-hidden", type=int, default=64)
+    parser.add_argument("--vsa-chunk-size", type=int, default=16)
+    parser.add_argument("--vsa-decay-min", type=float, default=0.5)
+    parser.add_argument("--vsa-decay-max", type=float, default=0.99)
+    parser.add_argument("--nca-steps", type=int, default=4)
+    parser.add_argument("--nca-kernel", type=int, default=3)
+    parser.add_argument("--diffusion-mask-min", type=float, default=0.05)
+    parser.add_argument("--diffusion-mask-max", type=float, default=1.0)
+    parser.add_argument("--diffusion-sampling-steps", type=int, default=32)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--val-fraction", type=float, default=0.1)
     parser.add_argument("--eval-batches", type=int, default=20)
@@ -564,7 +619,7 @@ def run(args: argparse.Namespace) -> None:
             chunk_size=args.fsm_chunk_size,
         )
         model = Hybrid(config)
-    else:
+    elif args.arch == "fsm-r":
         config = ReservoirConfig(
             vocab_size=len(tokenizer.stoi),
             block_size=args.block_size,
@@ -577,6 +632,73 @@ def run(args: argparse.Namespace) -> None:
             feature_chunk_size=args.reservoir_feature_chunk_size,
         )
         model = FSMReservoir(config)
+    elif args.arch in ("lru", "gla"):
+        config = SSMConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_embd=args.n_embd,
+            expand=args.ssm_expand,
+            chunk_size=args.ssm_chunk_size,
+            kind=args.arch,
+        )
+        model = SSM(config)
+    elif args.arch == "recursive":
+        config = RecursiveConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.recursive_blocks,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            n_recursions=args.recursive_steps,
+            deep_supervision=not args.recursive_no_deep_supervision,
+        )
+        model = RecursiveGPT(config)
+    elif args.arch == "fractal":
+        config = FractalConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.fractal_blocks,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            chunk_size=args.fractal_chunk_size,
+        )
+        model = FractalHierarchy(config)
+    elif args.arch == "vsa":
+        config = VSAConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_scales=args.vsa_scales,
+            feature_dim=args.vsa_feature_dim,
+            decay_min=args.vsa_decay_min,
+            decay_max=args.vsa_decay_max,
+            readout_hidden=args.vsa_readout_hidden,
+            chunk_size=args.vsa_chunk_size,
+        )
+        model = VSA(config)
+    elif args.arch == "nca":
+        config = NCAConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_embd=args.n_embd,
+            n_steps=args.nca_steps,
+            kernel_size=args.nca_kernel,
+        )
+        model = NCA(config)
+    elif args.arch == "mdlm":
+        config = DiffusionConfig(
+            vocab_size=len(tokenizer.stoi),
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            mask_ratio_min=args.diffusion_mask_min,
+            mask_ratio_max=args.diffusion_mask_max,
+            sampling_steps=args.diffusion_sampling_steps,
+        )
+        model = MaskedDiffusionLM(config)
+    else:
+        raise SystemExit(f"unknown architecture: {args.arch}")
     model = model.to(device)
     parameter_count = model.num_parameters()
 

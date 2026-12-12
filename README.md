@@ -11,8 +11,9 @@ sampling work end to end. It is not tuned for model quality.
 - Default laptop target: ThinkPad T480, Intel i5-8350U, 4 physical cores / 8
   threads, no GPU.
 - `--device auto` prefers CUDA, then MPS, then CPU.
-- FP32 by default on every backend. No `torch.compile`, Flash Attention, or
-  mixed precision yet.
+- FP32 by default on every backend. GPT attention uses SDPA by default; a
+  manual-mask reference remains available. No `torch.compile` or mixed
+  precision yet.
 - CPU threads are auto-selected; override with `--threads`.
 
 The measured forward+backward rate for the default model on the laptop is about
@@ -94,7 +95,8 @@ No BPE, no `tokenizers`, no `tiktoken`.
 A small decoder-only transformer:
 
 - pre-layer-norm blocks with learned token and position embeddings
-- explicit causal mask (no SDPA/Flash Attention)
+- causal attention with SDPA by default; `--gpt-attn manual` keeps the explicit
+  mask reference
 - 4x GELU MLP
 - weight-tied output head
 - 4 layers, 4 heads, 64-dim, context window 128, dropout 0
@@ -369,7 +371,8 @@ For a token-matched long-context check, scale steps inversely with context:
 `--block-size 512 --steps 500` and `--block-size 1024 --steps 250`. Learned
 absolute position embeddings are trained at the target window; RoPE/ALiBi would
 be the next step only if generation beyond the trained window matters. The
-sequential local matrix is in `scripts/run_long_context.sh`.
+sequential local matrix is in `scripts/run_long_context.sh`. Design notes are in
+[`docs/attention-speed-plan.md`](docs/attention-speed-plan.md).
 
 ### Long-context results
 
@@ -424,6 +427,83 @@ is `torch.allclose` at the reported tolerances; argmax agreement is shown as an
 additional signal, and max relative error is informational because logits near
 zero can inflate it.
 
+## Radical experiments
+
+The agenda in [`docs/radical-experiments.md`](docs/radical-experiments.md) goes
+beyond attention: pure recurrent models, masked diffusion, recursive depth, a
+multi-scale fractal hierarchy, a VSA memory, a causal cellular automaton, a
+non-neural n-gram baseline, and capability probes. These are
+implementation-first experiments; no training results are claimed yet.
+
+| arch | module | idea |
+| --- | --- | --- |
+| `lru` | `src/ssm.py` | real diagonal linear recurrent unit, chunkwise scan, recurrent decode |
+| `gla` | `src/ssm.py` | input-gated linear attention, chunkwise scan, recurrent decode |
+| `recursive` | `src/recursive.py` | weight-shared transformer depth with optional deep supervision |
+| `fractal` | `src/fractal.py` | two-level causal hierarchy with a shared transformer block |
+| `vsa` | `src/vsa.py` | fixed multi-scale complex phasor memory with a trained readout |
+| `nca` | `src/nca.py` | causal, weight-shared 1D cellular automaton |
+| `mdlm` | `src/diffusion.py` | masked discrete diffusion with iterative unmasking |
+
+The non-neural control and the probes are separate tools:
+
+```bash
+# Interpolated n-gram baseline. No gradients, same BPC metric.
+uv run python -m src.compress --order 4
+
+# Copy, induction, bracket, and entity probes for any checkpoint.
+uv run python -m src.probes --checkpoint checkpoints/model.pt
+
+# Implementation smoke test: build every architecture, one forward/backward,
+# one short decode, and a checkpoint round-trip. No training.
+uv run python scripts/smoke_models.py
+
+# Structural parity: chunkwise SSM vs recurrent decode, VSA scan vs recurrence,
+# fractal/NCA causality, and diffusion generation across a context boundary.
+uv run python scripts/verify_radical.py
+```
+
+The comparison runner accepts the new architectures:
+
+```bash
+uv run python -m src.compare \
+  --variants lru gla recursive fractal vsa nca mdlm \
+  --seeds 1337
+```
+
+These models are not all parameter-matched to GPT: the recursive and fractal
+models deliberately share weights, VSA trains only a readout, and the SSM
+expansion factor changes the width. Always compare at the parameter and token
+budgets reported in the table, not by architecture name alone.
+
+Single runs use the normal pipeline:
+
+```bash
+uv run python -m src.pipeline --arch lru \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/lru.pt
+
+uv run python -m src.evaluate --checkpoint checkpoints/lru.pt --test-stories 500
+uv run python -m src.bench --checkpoint checkpoints/lru.pt --mode train
+```
+
+Notes:
+
+- `mdlm` trains by masking tokens and predicting the clean sequence. The
+  pipeline still passes the standard shifted `targets`, but the model uses
+  `idx` as the clean sequence and ignores them. Its loss/BPC is a masked-token
+  proxy, not the autoregressive next-token BPC; compare it as a separate
+  objective, not as a drop-in number.
+- `vsa` trains only the readout; the multi-scale phasor memory is fixed. It is
+  a stronger version of the `fsm-r` reservoir, not a full backprop-trained
+  model.
+- `recursive` and `fractal` are deliberately small first probes, not
+  reproductions of the Tiny Recursive Model or the MIT Fractal Generative
+  Models.
+- `recursive` and `fractal` reuse transformer blocks; `lru` and `gla` remove
+  attention entirely; `nca` and `vsa` are not transformer-based.
+- Negative results belong in [`docs/negative-results.md`](docs/negative-results.md).
+
 ## Checkpoints
 
 Checkpoints are single files containing the model state dict, model config,
@@ -476,17 +556,28 @@ src/fsm.py        multi-scale synaptic attention + holographic reservoir
 src/hybrid.py     GPT/FSM interleaved hybrid stack
 src/cache.py      KV and recurrent decode caches
 src/parity.py     exact/fast attention, scan, and cache parity harness
+src/ssm.py        LRU and gated linear attention
+src/recursive.py  recursive-depth transformer
+src/fractal.py    two-level causal fractal hierarchy
+src/vsa.py        multi-scale complex phasor memory
+src/nca.py        causal neural cellular automaton
+src/diffusion.py  masked discrete diffusion
+src/compress.py   non-neural n-gram baseline
+src/probes.py     copy/induction/bracket/entity probes
+src/nn_utils.py   shared SDPA transformer pieces
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
-src/compare.py    GPT vs FSM comparison runner and report table
-scripts/          CUDA environment setup
+src/compare.py    GPT vs FSM vs radical architectures runner
+scripts/          CUDA setup, long-context runs, model smoke/parity tests
+docs/             attention plan, radical agenda, negative-results log
 infra/            Terraform EC2 provisioning + SSH experiment runner
 reports/          timestamped benchmark, evaluation, and comparison JSON
 ```
 
 ## Intentional omissions
 
-No resume logic, BPE, quantization, LoRA, AMP, `torch.compile`, Flash Attention,
-W&B, tests, CI, Docker, or multiple model sizes. One small config, FP32 on CPU,
-CUDA, and MPS.
+No resume logic, BPE, quantization, LoRA, AMP, `torch.compile`, W&B, tests, CI,
+Docker, or multiple model sizes. One small config, FP32 on CPU, CUDA, and MPS.
+The radical architectures are intentionally minimal reference implementations,
+not optimized kernels.
