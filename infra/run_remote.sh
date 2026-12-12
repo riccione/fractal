@@ -241,11 +241,17 @@ if [ "$TIMED_OUT" -eq 1 ]; then
 fi
 
 REMOTE_STATUS="$(ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" 'cat /tmp/fractal-run/status 2>/dev/null || echo 1' 2>/dev/null || echo 1)"
+REMOTE_STATUS="${REMOTE_STATUS//[^0-9]/}"
+REMOTE_STATUS="${REMOTE_STATUS:-1}"
 
 if ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" 'test -d /tmp/fractal-run/out' 2>/dev/null; then
-  ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" \
+  if ! ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" \
     'tar -C /tmp/fractal-run -czf - out run.log status' \
-    > "$RESULT_DIR/results.tar.gz" || true
+    > "$RESULT_DIR/results.tar.gz" 2>/dev/null; then
+    ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" \
+      'tar -C /tmp/fractal-run -czf - out run.log' \
+      > "$RESULT_DIR/results.tar.gz" || true
+  fi
   if [ -s "$RESULT_DIR/results.tar.gz" ]; then
     tar -xzf "$RESULT_DIR/results.tar.gz" -C "$RESULT_DIR"
   fi
