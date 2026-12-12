@@ -14,3 +14,13 @@ wheels/
 data/
 checkpoints/
 logs/
+
+# AWS infrastructure
+infra/.terraform/
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/*.tfplan
+infra/terraform/crash.log
+infra/keys/
+infra/results/

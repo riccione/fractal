@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euxo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+exec > >(tee -a /var/log/fractal-user-data.log) 2>&1
+
+apt-get update
+apt-get install -y --no-install-recommends git curl ca-certificates tar
+
+if ! runuser -u ubuntu -- test -x /home/ubuntu/.local/bin/uv; then
+  runuser -u ubuntu -- bash -lc 'curl -LsSf https://astral.sh/uv/install.sh | sh'
+fi
+
+ln -sf /home/ubuntu/.local/bin/uv /usr/local/bin/uv
+
+runuser -u ubuntu -- bash -lc 'uv --version'
