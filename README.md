@@ -69,6 +69,9 @@ On a g4dn.xlarge (T4, 4 vCPU), the GPU has plenty of memory for this model, but
 the small host may bottleneck data/eval work. A many-core CPU instance can be
 competitive for a 0.2M-parameter model.
 
+For Terraform-based CPU/GPU EC2 provisioning and automatic result download, see
+[`infra/README.md`](infra/README.md).
+
 ## Data
 
 The pipeline sends a single HTTP range request for the first **3 MiB** of
