@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RUN_DIR=/tmp/fractal-run
+OUT="$RUN_DIR/out"
+STARTED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+DATA_URL="https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main/TinyStories-train.txt"
+
+mkdir -p "$RUN_DIR" "$OUT/logs" "$OUT/reports" "$OUT/checkpoints"
+
+cleanup_git_secrets() {
+  rm -f "$HOME/.netrc" /tmp/fractal-run.netrc /tmp/fractal-run.gitkey
+}
+
+finish() {
+  local code=$?
+  trap - EXIT
+  cleanup_git_secrets
+  echo "$code" > "$RUN_DIR/status"
+  touch "$RUN_DIR/done"
+  exit "$code"
+}
+trap finish EXIT
+
+if [ -f /tmp/fractal-run.env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . /tmp/fractal-run.env
+  set +a
+fi
+
+: "${REPO_URL:?REPO_URL is required}"
+: "${REPO_BRANCH:=main}"
+: "${EXPERIMENT:=all}"
+: "${PROFILE:=cpu}"
+: "${THREADS:=0}"
+: "${SEEDS:=1337}"
+
+if [ -f "${GIT_NETRC:-}" ]; then
+  cp "$GIT_NETRC" "$HOME/.netrc"
+  chmod 600 "$HOME/.netrc"
+fi
+
+if [ -n "${GIT_SSH_KEY:-}" ] && [ -f "$GIT_SSH_KEY" ]; then
+  export GIT_SSH_COMMAND="ssh -i $GIT_SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+fi
+
+export GIT_TERMINAL_PROMPT=0
+git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" "$RUN_DIR/repo"
+cleanup_git_secrets
+
+cd "$RUN_DIR/repo"
+export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+
+if ! command -v uv >/dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+
+if [ "$PROFILE" = "gpu" ]; then
+  bash scripts/setup_cuda.sh
+  PYTHON="$PWD/.venv-gpu/bin/python"
+else
+  uv sync --frozen
+  PYTHON="$PWD/.venv/bin/python"
+fi
+
+"$PYTHON" -m compileall -q src
+
+{
+  echo "profile=$PROFILE"
+  echo "experiment=$EXPERIMENT"
+  echo "repo=$REPO_URL"
+  echo "branch=$REPO_BRANCH"
+  echo "commit=$(git rev-parse HEAD)"
+  echo "started_utc=$STARTED_UTC"
+  date -u
+  uname -a
+  nproc
+  lscpu
+  free -h
+  nvidia-smi 2>/dev/null || true
+  "$PYTHON" -c "import torch; print('torch', torch.__version__); print('cuda', torch.cuda.is_available()); print('device', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')"
+} | tee "$OUT/environment.txt"
+
+if [ "$PROFILE" = "gpu" ]; then
+  "$PYTHON" -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 4)"
+fi
+
+run_pipeline() {
+  local name=$1
+  local seed=$2
+  shift 2
+  "$PYTHON" -m src.pipeline \
+    "$@" --device auto --threads "$THREADS" --seed "$seed" \
+    --out "$OUT/checkpoints/$name.pt" \
+    2>&1 | tee "$OUT/logs/$name.log"
+}
+
+run_eval() {
+  local name=$1
+  local seed=$2
+  local stories=$3
+  local test_stories=$4
+  "$PYTHON" -m src.evaluate \
+    --checkpoint "$OUT/checkpoints/$name.pt" \
+    --stories "$stories" --test-stories "$test_stories" \
+    --batch 16 --eval-batches 20 --seed "$seed" \
+    --samples 3 --gen-tokens 200 \
+    --device auto --threads "$THREADS" \
+    --report-dir "$OUT/reports" \
+    2>&1 | tee "$OUT/logs/${name}_eval.log"
+}
+
+run_bench() {
+  local name=$1
+  local mode
+  for mode in train inference; do
+    "$PYTHON" -m src.bench \
+      --checkpoint "$OUT/checkpoints/$name.pt" \
+      --mode "$mode" --batch 16 --iters 50 --warmup 10 \
+      --device auto --threads "$THREADS" \
+      --report-dir "$OUT/reports" \
+      2>&1 | tee "$OUT/logs/${name}_bench_${mode}.log"
+  done
+  "$PYTHON" -m src.bench \
+    --checkpoint "$OUT/checkpoints/$name.pt" \
+    --mode generate --gen-tokens 100 \
+    --device auto --threads "$THREADS" \
+    --report-dir "$OUT/reports" \
+    2>&1 | tee "$OUT/logs/${name}_bench_generate.log"
+}
+
+run_phase1() {
+  local seed name
+  for seed in $SEEDS; do
+    run_pipeline "gpt_s${seed}_2k" "$seed" \
+      --arch gpt --stories 2000 --steps 2000 --eval-every 250 --batch 16
+    run_pipeline "gpt_s${seed}_4k" "$seed" \
+      --arch gpt --stories 2000 --steps 4200 --eval-every 250 --batch 16
+    run_pipeline "fsm_la_s${seed}_2k" "$seed" \
+      --arch fsm-la --fsm-scales 4 --fsm-decay-min 0.5 --fsm-decay-max 0.99 \
+      --stories 2000 --steps 2000 --eval-every 250 --batch 16
+    run_pipeline "fsm_la_s${seed}_4k" "$seed" \
+      --arch fsm-la --fsm-scales 4 --fsm-decay-min 0.5 --fsm-decay-max 0.99 \
+      --stories 2000 --steps 4200 --eval-every 250 --batch 16
+
+    for name in "gpt_s${seed}_2k" "gpt_s${seed}_4k" "fsm_la_s${seed}_2k" "fsm_la_s${seed}_4k"; do
+      run_eval "$name" "$seed" 2000 500
+      run_bench "$name"
+    done
+  done
+}
+
+run_k_sweep() {
+  local seed k name
+  for seed in $SEEDS; do
+    for k in 2 3 6; do
+      name="fsm_la_k${k}_s${seed}"
+      run_pipeline "$name" "$seed" \
+        --arch fsm-la --fsm-scales "$k" \
+        --fsm-decay-min 0.5 --fsm-decay-max 0.99 \
+        --stories 2000 --steps 2000 --eval-every 250 --batch 16
+      run_eval "$name" "$seed" 2000 500
+      run_bench "$name"
+    done
+  done
+}
+
+run_data() {
+  local seed name story_count test_stories
+  mkdir -p data
+  curl -L --fail --range 0-31457279 --max-filesize 40000000 \
+    "$DATA_URL" -o data/tinystories_slice.30mb.tmp
+  if [ -f data/tinystories_slice.txt ]; then
+    mv data/tinystories_slice.txt data/tinystories_slice_3mb.txt
+  fi
+  mv data/tinystories_slice.30mb.tmp data/tinystories_slice.txt
+
+  story_count=$("$PYTHON" - <<'PY'
+from src.pipeline import extract_stories, fetch_slice
+
+print(len(extract_stories(fetch_slice())))
+PY
+  )
+  total_stories=$story_count
+  if [ "$total_stories" -ge 20500 ]; then
+    story_count=20000
+  elif [ "$total_stories" -ge 10500 ]; then
+    story_count=10000
+  else
+    echo "not enough stories in the downloaded slice: $total_stories" >&2
+    exit 5
+  fi
+  test_stories=$("$PYTHON" - "$story_count" <<'PY'
+import sys
+from src.pipeline import extract_stories, fetch_slice
+
+train_stories = int(sys.argv[1])
+stories = extract_stories(fetch_slice())
+print(min(500, max(0, len(stories) - train_stories)))
+PY
+  )
+  if [ "$test_stories" -le 0 ]; then
+    echo "not enough stories for a test split" >&2
+    exit 5
+  fi
+
+  for seed in $SEEDS; do
+    run_pipeline "gpt_data${story_count}_s${seed}_5k" "$seed" \
+      --arch gpt --stories "$story_count" --steps 5000 --eval-every 250 --batch 16
+    run_pipeline "fsm_la_data${story_count}_s${seed}_5k" "$seed" \
+      --arch fsm-la --fsm-scales 4 --fsm-decay-min 0.5 --fsm-decay-max 0.99 \
+      --stories "$story_count" --steps 5000 --eval-every 250 --batch 16
+    for name in "gpt_data${story_count}_s${seed}_5k" "fsm_la_data${story_count}_s${seed}_5k"; do
+      run_eval "$name" "$seed" "$story_count" "$test_stories"
+      run_bench "$name"
+    done
+  done
+}
+
+run_smoke() {
+  local seed name
+  for seed in $SEEDS; do
+    name="smoke_s${seed}"
+    run_pipeline "$name" "$seed" \
+      --arch fsm-la --fsm-scales 4 --fsm-decay-min 0.5 --fsm-decay-max 0.99 \
+      --stories 100 --steps 10 --eval-every 5 --batch 4
+    run_eval "$name" "$seed" 100 20
+    run_bench "$name"
+  done
+}
+
+case "$EXPERIMENT" in
+  smoke)
+    run_smoke
+    ;;
+  phase1)
+    run_phase1
+    ;;
+  k_sweep)
+    run_k_sweep
+    ;;
+  data)
+    run_data
+    ;;
+  all)
+    run_phase1
+    run_k_sweep
+    run_data
+    ;;
+  *)
+    echo "unknown EXPERIMENT: $EXPERIMENT" >&2
+    exit 2
+    ;;
+esac
+
+{
+  echo "profile=$PROFILE"
+  echo "experiment=$EXPERIMENT"
+  echo "repo=$REPO_URL"
+  echo "branch=$REPO_BRANCH"
+  echo "commit=$(git rev-parse HEAD)"
+  echo "started_utc=$STARTED_UTC"
+  echo "finished_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "seeds=$SEEDS"
+  echo "threads=$THREADS"
+} > "$OUT/manifest.txt"
+
+echo "experiment complete: $EXPERIMENT"

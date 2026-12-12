@@ -69,6 +69,9 @@ On a g4dn.xlarge (T4, 4 vCPU), the GPU has plenty of memory for this model, but
 the small host may bottleneck data/eval work. A many-core CPU instance can be
 competitive for a 0.2M-parameter model.
 
+For Terraform-based CPU/GPU EC2 provisioning and automatic result download, see
+[`infra/README.md`](infra/README.md).
+
 ## Data
 
 The pipeline sends a single HTTP range request for the first **3 MiB** of
@@ -379,6 +382,7 @@ src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
 src/compare.py    GPT vs FSM comparison runner and report table
 scripts/          CUDA environment setup
+infra/            Terraform EC2 provisioning + SSH experiment runner
 reports/          timestamped benchmark, evaluation, and comparison JSON
 ```
 
