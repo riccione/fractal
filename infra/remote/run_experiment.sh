@@ -50,7 +50,7 @@ if [ "$TOKENIZER" = "bpe" ]; then
     --bpe-vocab-size "$BPE_VOCAB_SIZE"
     --bpe-min-frequency "$BPE_MIN_FREQUENCY"
   )
-elif [ "$TOKENIZER" != "char" ] && [ "$TOKENIZER" != "unicode" ]; then
+elif [ "$TOKENIZER" != "char" ] && [ "$TOKENIZER" != "unicode" ] && [ "$TOKENIZER" != "byte" ]; then
   echo "unknown TOKENIZER: $TOKENIZER" >&2
   exit 2
 fi

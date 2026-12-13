@@ -23,6 +23,7 @@ from src.pipeline import (
     split_stories,
 )
 from src.tokenizer import (
+    ByteTokenizer,
     CharTokenizer,
     Tokenizer,
     train_bpe_cached,
@@ -115,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--alpha", type=float, default=0.1)
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "unicode", "bpe"),
+        choices=("char", "unicode", "bpe", "byte"),
         default="char",
     )
     parser.add_argument("--bpe-vocab-size", type=int, default=16384)
@@ -149,6 +150,8 @@ def run(args: argparse.Namespace) -> None:
             min_frequency=args.bpe_min_frequency,
             cache_dir=DATA_DIR / "tokenizers",
         )
+    elif args.tokenizer == "byte":
+        tokenizer = ByteTokenizer()
     else:
         tokenizer = CharTokenizer.from_text(join_stories(base))
     train_text = join_stories(train_stories)

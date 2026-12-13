@@ -69,7 +69,7 @@ Options:
   --block-size N          Context length for the matrix (default: 128).
   --test-stories N        Held-out test stories for the matrix (default: 500).
   --eval-batches N        Eval batches per split for the matrix (default: 20).
-  --tokenizer char|unicode|bpe  Tokenizer for training (default: char).
+  --tokenizer char|unicode|bpe|byte  Tokenizer for training (default: char).
   --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
   --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
   --target-bpc VALUE      Stop at validation BPC <= VALUE (default: 0 = off).
@@ -130,7 +130,7 @@ case "$EXPERIMENT" in
 esac
 
 case "$TOKENIZER" in
-  char|unicode|bpe) ;;
+  char|unicode|bpe|byte) ;;
   *) echo "invalid --tokenizer: $TOKENIZER" >&2; exit 2 ;;
 esac
 

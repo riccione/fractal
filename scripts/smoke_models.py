@@ -107,6 +107,14 @@ def configs() -> dict[str, dict[str, Any]]:
             "n_embd": 16,
             "sampling_steps": 4,
         },
+        "byte-patch": {
+            "vocab_size": 256,
+            "block_size": 32,
+            "patch_size": 4,
+            "n_layer": 2,
+            "n_head": 4,
+            "n_embd": 16,
+        },
     }
 
 

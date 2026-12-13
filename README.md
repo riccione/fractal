@@ -88,7 +88,7 @@ Delete `data/` to force a refetch.
 
 ## Tokenizer and data unit
 
-Two tokenizers and two data units are available:
+Three tokenizers and two data units are available:
 
 - `--tokenizer char` or `--tokenizer unicode` (default): the historical
   character-level tokenizer. It builds a sorted `char -> int` mapping from the
@@ -103,10 +103,13 @@ Two tokenizers and two data units are available:
   here; use a larger data slice if you need a genuinely larger vocabulary.
   Byte-level BPE can encode any UTF-8 text, so test stories no longer need the
   character-vocab filter.
+- `--tokenizer byte`: one token per UTF-8 byte, no learned vocabulary. Use
+  `--arch byte-patch` for the fixed-patch BLT-lite model.
 
 `--data-unit tokens` (default) is ordinary next-token prediction.
 `--data-unit bags` trains on bags of contiguous base tokens with Token
 Superposition Training, then recovers with standard next-token training.
+`--arch byte-patch` is a separate fixed-patch byte model, not a bag variant.
 
 ```bash
 # Char baseline
@@ -155,6 +158,31 @@ uv run python -m src.compare \
   --variants gpt-sdpa fsm-la-chunk lru \
   --seeds 1337 1338 1339
 ```
+
+### Byte-patch BLT-lite
+
+`--arch byte-patch` is a small fixed-patch byte model inspired by BLT. It is a
+compression probe, not a full BLT:
+
+- input is raw UTF-8 bytes (`--tokenizer byte`);
+- `--patch-size T` groups bytes into non-overlapping patches;
+- the patch embedding is the mean of its byte embeddings;
+- a global transformer runs over patch positions;
+- a parallel byte head predicts the next patch's bytes;
+- loss and evaluation are in **bits per byte**.
+
+```bash
+uv run python -m src.pipeline \
+  --arch byte-patch --tokenizer byte \
+  --block-size 512 --patch-size 4 \
+  --stories 260 --steps 200 --eval-every 50 --batch 8 \
+  --out checkpoints/byte_patch_t4.pt
+```
+
+`--block-size` is measured in bytes for this model and must be divisible by
+`--patch-size`. Entropy-based dynamic patching and the local encoder/decoder
+cross-attention are not implemented yet; see
+[`docs/byte-latent-transformer-plan.md`](docs/byte-latent-transformer-plan.md).
 
 ### Bags and Token Superposition Training
 
@@ -206,13 +234,11 @@ uv run python -m src.compare \
 TST is unproven at 0.2M scale. The design notes, implementation phases, and
 risk list are in [`docs/token-superposition-plan.md`](docs/token-superposition-plan.md).
 
-A planned `--data-unit bags` mode will combine contiguous base tokens into
-non-overlapping bags, train with the mean-CE/multi-hot superposition objective,
-and then recover with standard next-token training. The design, implementation
-phases, metrics, and experiment matrix are in
-[`docs/token-superposition-plan.md`](docs/token-superposition-plan.md). The
-faithful version bags Unicode or BPE tokens; a literal whitespace-word
-tokenizer is listed as an optional follow-up.
+Byte-level patch models and compute-optimal tokenization are investigated in
+[`docs/byte-latent-transformer-plan.md`](docs/byte-latent-transformer-plan.md).
+The short version is that tokenization is a compute hyperparameter, but this
+repo is data-limited at 1.5M bytes, so a fixed-patch BLT-lite compression sweep
+is the sensible first experiment rather than a full BLT implementation.
 
 ## Model
 
@@ -695,8 +721,9 @@ src/diffusion.py  masked discrete diffusion
 src/compress.py   non-neural n-gram baseline
 src/probes.py     copy/induction/bracket/entity probes
 src/nn_utils.py   shared SDPA transformer pieces
-src/tokenizer.py  character-level and byte-level BPE tokenizers
+src/tokenizer.py  char, byte, and byte-level BPE tokenizers
 src/bags.py       bag batches and TST multi-hot/mean-CE loss
+src/patch_model.py fixed-patch byte-level BLT-lite
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks

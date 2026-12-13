@@ -79,21 +79,27 @@ def split_metrics(
     text = join_stories(stories)
     data = tokenizer.encode(text)
     characters = max(1, len(text))
+    byte_count = max(1, len(text.encode("utf-8")))
     tokens = data.numel()
     tokens_per_char = tokens / characters
+    bytes_per_char = byte_count / characters
     batches = make_eval_batches(data, batch_size, config.block_size, eval_batches, seed)
     loss = estimate_loss(model, batches)
     bits_per_token = loss / math.log(2)
     bits_per_char = bits_per_token * tokens_per_char
+    bits_per_byte = bits_per_char / bytes_per_char
     return {
         "stories": len(stories),
         "chars": characters,
+        "bytes": byte_count,
         "tokens": tokens,
         "tokens_per_char": tokens_per_char,
+        "bytes_per_char": bytes_per_char,
         "loss": loss,
         "perplexity": math.exp(loss),
         "bits_per_token": bits_per_token,
         "bits_per_char": bits_per_char,
+        "bits_per_byte": bits_per_byte,
         "char_perplexity": 2**bits_per_char,
     }
 
@@ -256,6 +262,7 @@ def run(args: argparse.Namespace) -> None:
                 f"{name:5s}: loss {metrics['loss']:.4f} | "
                 f"ppl {metrics['perplexity']:8.2f} | "
                 f"bpc {metrics['bits_per_char']:.4f} | "
+                f"bpb {metrics['bits_per_byte']:.4f} | "
                 f"tok/char {metrics['tokens_per_char']:.3f} | "
                 f"{metrics['chars']:,} chars",
                 flush=True,

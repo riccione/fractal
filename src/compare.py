@@ -188,6 +188,26 @@ VARIANTS: dict[str, dict[str, Any]] = {
             "32",
         ],
     },
+    "byte-patch": {
+        "arch": "byte-patch",
+        "extra": ["--patch-size", "4"],
+    },
+    "byte-patch-t4": {
+        "arch": "byte-patch",
+        "extra": ["--patch-size", "4"],
+    },
+    "byte-patch-t2": {
+        "arch": "byte-patch",
+        "extra": ["--patch-size", "2"],
+    },
+    "byte-patch-t8": {
+        "arch": "byte-patch",
+        "extra": ["--patch-size", "8"],
+    },
+    "byte-patch-t16": {
+        "arch": "byte-patch",
+        "extra": ["--patch-size", "16"],
+    },
 }
 
 
@@ -209,7 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--test-stories", type=int, default=500)
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "unicode", "bpe"),
+        choices=("char", "unicode", "bpe", "byte"),
         default="char",
         help="tokenizer used for every training run",
     )
@@ -653,8 +673,13 @@ def run(args: argparse.Namespace) -> None:
                 float(target_record["elapsed_s"]) if target_record else None
             )
             target_tokens = (
-                target_step * args.batch * args.block_size
-                if target_step is not None
+                int(
+                    target_record.get(
+                        "model_tokens_seen",
+                        target_step * args.batch * args.block_size,
+                    )
+                )
+                if target_record
                 else None
             )
             target_text_tokens = (
