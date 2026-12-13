@@ -1,0 +1,183 @@
+{
+  "arch": "lowrank",
+  "checkpoint": "/home/zero/Documents/dev/ai/fractal/checkpoints/compare/lowrank-r8_s1337.pt",
+  "checkpoint_bytes": 219761,
+  "checkpoint_step": 150,
+  "checkpoint_torch_version": "2.15.0+cpu",
+  "command": "/home/zero/Documents/dev/ai/fractal/.venv/bin/python3 -m src.evaluate --checkpoint /home/zero/Documents/dev/ai/fractal/checkpoints/compare/lowrank-r8_s1337.pt --stories 260 --batch 8 --eval-batches 5 --seed 1337 --test-stories 100 --samples 1 --gen-tokens 40 --threads 4 --device auto --report-dir /home/zero/Documents/dev/ai/fractal/reports",
+  "config": {
+    "bias": true,
+    "block_size": 128,
+    "dropout": 0.0,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "rank": 8,
+    "vocab_size": 69
+  },
+  "cuda_available": false,
+  "data": {
+    "batch_size": 8,
+    "eval_batches": 5,
+    "seed": 1337,
+    "stories": 260,
+    "test_stories_available": 3377,
+    "test_stories_requested": 100,
+    "test_stories_used": 100,
+    "val_fraction": 0.1
+  },
+  "device": "cpu",
+  "device_name": "cpu",
+  "elapsed_s": 0.39172082399454666,
+  "git_commit": "a1379af",
+  "history": [
+    {
+      "elapsed_s": 0.28871720900497166,
+      "model_tokens_seen": 0,
+      "phase": "tokens",
+      "step": 0,
+      "text_tokens_seen": 0,
+      "train_bpc": 6.112392880203788,
+      "train_loss": 4.236787891387939,
+      "val_bpc": 6.113729873331596,
+      "val_loss": 4.237714624404907,
+      "val_perplexity": 69.24940994663287
+    },
+    {
+      "elapsed_s": 2.0976509460015222,
+      "model_tokens_seen": 51200,
+      "phase": "tokens",
+      "step": 50,
+      "text_tokens_seen": 51200,
+      "train_bpc": 4.7208247041772005,
+      "train_loss": 3.272226333618164,
+      "val_bpc": 4.7412595967613935,
+      "val_loss": 3.286390721797943,
+      "val_perplexity": 26.746154922570593
+    },
+    {
+      "elapsed_s": 3.9693266350004706,
+      "model_tokens_seen": 102400,
+      "phase": "tokens",
+      "step": 100,
+      "text_tokens_seen": 102400,
+      "train_bpc": 4.213369375276235,
+      "train_loss": 2.9204851031303405,
+      "val_bpc": 4.250262525996577,
+      "val_loss": 2.9460574865341185,
+      "val_perplexity": 19.030776539295253
+    },
+    {
+      "elapsed_s": 5.702403421004419,
+      "model_tokens_seen": 153600,
+      "phase": "tokens",
+      "step": 150,
+      "text_tokens_seen": 153600,
+      "train_bpc": 3.9253966887694687,
+      "train_loss": 2.7208776473999023,
+      "val_bpc": 3.971915106519324,
+      "val_loss": 2.753121757507324,
+      "val_perplexity": 15.691540688701249
+    }
+  ],
+  "logged_final": {
+    "elapsed_s": 5.702403421004419,
+    "model_tokens_seen": 153600,
+    "phase": "tokens",
+    "step": 150,
+    "text_tokens_seen": 153600,
+    "train_bpc": 3.9253966887694687,
+    "train_loss": 2.7208776473999023,
+    "val_bpc": 3.971915106519324,
+    "val_loss": 2.753121757507324,
+    "val_perplexity": 15.691540688701249
+  },
+  "params": 48832,
+  "reproduction": {
+    "train_delta": -0.014614534378051935,
+    "val_delta": -0.00657973289489755
+  },
+  "sampling": {
+    "gen_tokens": 40,
+    "prompt": "Once upon a time",
+    "samples": [
+      {
+        "seed": 1337,
+        "temperature": 0.8,
+        "text": "Once upon a timetmsaore t, \u2013eeiJkoddpdd t an catlisratea"
+      }
+    ],
+    "temperature": 0.8
+  },
+  "schema_version": 1,
+  "splits": {
+    "test": {
+      "bits_per_byte": 3.925222371776926,
+      "bits_per_char": 3.9391529618744414,
+      "bits_per_token": 3.9391529618744414,
+      "bytes": 84831,
+      "bytes_per_char": 1.0035489938602407,
+      "char_perplexity": 15.339217271596608,
+      "chars": 84531,
+      "loss": 2.7304127693176268,
+      "perplexity": 15.339217271596608,
+      "stories": 100,
+      "tokens": 84531,
+      "tokens_per_char": 1.0
+    },
+    "train": {
+      "bits_per_byte": 3.8974226673904626,
+      "bits_per_char": 3.904312372497352,
+      "bits_per_token": 3.904312372497352,
+      "bytes": 187007,
+      "bytes_per_char": 1.0017677592847538,
+      "char_perplexity": 14.973217617161046,
+      "chars": 186677,
+      "loss": 2.7062631130218504,
+      "perplexity": 14.973217617161044,
+      "stories": 234,
+      "tokens": 186677,
+      "tokens_per_char": 1.0
+    },
+    "val": {
+      "bits_per_byte": 3.942122684856106,
+      "bits_per_char": 3.962422558501481,
+      "bits_per_token": 3.962422558501481,
+      "bytes": 21081,
+      "bytes_per_char": 1.0051494779001573,
+      "char_perplexity": 15.58863346454641,
+      "chars": 20973,
+      "loss": 2.7465420246124266,
+      "perplexity": 15.588633464546408,
+      "stories": 26,
+      "tokens": 20973,
+      "tokens_per_char": 1.0
+    }
+  },
+  "threads": 4,
+  "timestamp": "2026-12-13T23:30:24+01:00",
+  "tokenizer": {
+    "kind": "char",
+    "vocab_size": 69
+  },
+  "torch": "2.15.0+cpu",
+  "training": {
+    "bag_ratio": 0.3,
+    "bag_size": 4,
+    "bag_weight": "uniform",
+    "data_unit": "tokens",
+    "phase": "tokens",
+    "target_bpc": 0.0,
+    "target_reached": false,
+    "target_step": null,
+    "target_time_s": null,
+    "text_tokens_seen": 153600,
+    "tokenizer": "char",
+    "tokens_per_char": {
+      "train": 1.0,
+      "val": 1.0
+    },
+    "tokens_seen": 153600,
+    "tst_steps": 0
+  }
+}
