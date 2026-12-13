@@ -68,7 +68,7 @@ class BPETokenizer:
         cls,
         text: str,
         vocab_size: int = 16384,
-        min_frequency: int = 2,
+        min_frequency: int = 1,
     ) -> BPETokenizer:
         if not text:
             raise ValueError("cannot train a BPE tokenizer on empty text")
@@ -141,9 +141,9 @@ def build_tokenizer(
     kind: str,
     text: str,
     vocab_size: int = 16384,
-    min_frequency: int = 2,
+    min_frequency: int = 1,
 ) -> Tokenizer:
-    if kind == "char":
+    if kind in ("char", "unicode"):
         return CharTokenizer.from_text(text)
     if kind == "bpe":
         return BPETokenizer.train(
@@ -179,7 +179,7 @@ def load_tokenizer(payload: dict[str, Any]) -> Tokenizer:
 def train_bpe_cached(
     text: str,
     vocab_size: int = 16384,
-    min_frequency: int = 2,
+    min_frequency: int = 1,
     cache_dir: Path | None = None,
 ) -> BPETokenizer:
     """Train BPE once and reuse it across variants/seeds in a matrix."""
