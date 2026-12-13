@@ -23,7 +23,6 @@ import torch
 
 from src.pipeline import (
     ROOT,
-    CharTokenizer,
     build_model,
     estimate_loss,
     extract_stories,
@@ -39,6 +38,7 @@ from src.runtime import (
     resolve_arch_device,
     resolve_device,
 )
+from src.tokenizer import CharTokenizer, Tokenizer, load_tokenizer
 
 REPORT_SCHEMA_VERSION = 1
 
@@ -57,34 +57,44 @@ def git_commit() -> str | None:
 
 def load_checkpoint(
     path: Path,
-) -> tuple[torch.nn.Module, CharTokenizer, dict[str, Any]]:
+) -> tuple[torch.nn.Module, Tokenizer, dict[str, Any]]:
     payload = torch.load(path, map_location="cpu", weights_only=True)
     arch = payload.get("arch", "gpt")
     model = build_model(arch, payload["config"])
     model.load_state_dict(payload["model_state"])
     model.eval()
-    tokenizer = CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
+    tokenizer = load_tokenizer(payload)
     return model, tokenizer, payload
 
 
 def split_metrics(
     model: torch.nn.Module,
-    tokenizer: CharTokenizer,
+    tokenizer: Tokenizer,
     stories: Sequence[str],
     config: Any,
     batch_size: int,
     eval_batches: int,
     seed: int,
 ) -> dict[str, float | int]:
-    data = tokenizer.encode(join_stories(stories))
+    text = join_stories(stories)
+    data = tokenizer.encode(text)
+    characters = max(1, len(text))
+    tokens = data.numel()
+    tokens_per_char = tokens / characters
     batches = make_eval_batches(data, batch_size, config.block_size, eval_batches, seed)
     loss = estimate_loss(model, batches)
+    bits_per_token = loss / math.log(2)
+    bits_per_char = bits_per_token * tokens_per_char
     return {
         "stories": len(stories),
-        "chars": data.numel(),
+        "chars": characters,
+        "tokens": tokens,
+        "tokens_per_char": tokens_per_char,
         "loss": loss,
         "perplexity": math.exp(loss),
-        "bits_per_char": loss / math.log(2),
+        "bits_per_token": bits_per_token,
+        "bits_per_char": bits_per_char,
+        "char_perplexity": 2**bits_per_char,
     }
 
 
@@ -198,18 +208,21 @@ def run(args: argparse.Namespace) -> None:
             args.seed + 2,
         )
         if args.test_stories:
-            candidates = [
-                story
-                for story in all_stories[args.stories :]
-                if set(story).issubset(tokenizer.stoi)
-            ]
+            if isinstance(tokenizer, CharTokenizer):
+                candidates = [
+                    story
+                    for story in all_stories[args.stories :]
+                    if set(story).issubset(tokenizer.stoi)
+                ]
+            else:
+                candidates = list(all_stories[args.stories :])
             test_stories = candidates[: args.test_stories]
             test_available = len(candidates)
             test_used = len(test_stories)
             if len(test_stories) < args.test_stories:
                 print(
-                    f"warning: only {len(test_stories):,} in-vocab test "
-                    f"stories available (requested {args.test_stories:,})",
+                    f"warning: only {len(test_stories):,} test stories "
+                    f"available (requested {args.test_stories:,})",
                     flush=True,
                 )
             if test_stories:
@@ -236,7 +249,8 @@ def run(args: argparse.Namespace) -> None:
             print(
                 f"{name:5s}: loss {metrics['loss']:.4f} | "
                 f"ppl {metrics['perplexity']:8.2f} | "
-                f"bpc {metrics['bits_per_char']:.3f} | "
+                f"bpc {metrics['bits_per_char']:.4f} | "
+                f"tok/char {metrics['tokens_per_char']:.3f} | "
                 f"{metrics['chars']:,} chars",
                 flush=True,
             )
@@ -281,6 +295,10 @@ def run(args: argparse.Namespace) -> None:
         "arch": arch,
         "config": asdict(config),
         "params": parameter_count,
+        "tokenizer": {
+            "kind": tokenizer.kind,
+            "vocab_size": tokenizer.vocab_size,
+        },
         "torch": str(torch.__version__),
         "device": str(device),
         "device_name": device_label(device),
@@ -297,6 +315,20 @@ def run(args: argparse.Namespace) -> None:
             "seed": args.seed,
         },
         "splits": splits or None,
+        "history": payload.get("history"),
+        "training": {
+            key: payload.get(key)
+            for key in (
+                "target_bpc",
+                "target_reached",
+                "target_step",
+                "target_time_s",
+                "tokens_seen",
+                "tokens_per_char",
+                "tokenizer",
+            )
+            if key in payload
+        },
         "logged_final": logged_final,
         "reproduction": reproduction,
         "sampling": {

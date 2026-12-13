@@ -1,9 +1,10 @@
-"""Minimal character-level GPT pipeline for a TinyStories slice.
+"""Minimal GPT pipeline for a TinyStories slice.
 
 Everything runs on CPU in FP32. The script streams a small range of the
 TinyStories text file, caches it locally, trains a small decoder-only
-transformer, evaluates fixed batches, checkpoints weights + tokenizer +
-config together, and samples from a prompt.
+transformer with either a character-level or byte-level BPE tokenizer,
+evaluates fixed batches, checkpoints weights + tokenizer + config together,
+and samples from a prompt.
 """
 
 from __future__ import annotations
@@ -36,6 +37,12 @@ from src.runtime import (
     resolve_device,
 )
 from src.ssm import SSM, SSMConfig
+from src.tokenizer import (
+    CharTokenizer,
+    Tokenizer,
+    tokenizer_payload,
+    train_bpe_cached,
+)
 from src.vsa import VSA, VSAConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,30 +76,6 @@ class Config:
             raise ValueError("n_embd must be divisible by n_head")
         if self.attn_impl not in ("manual", "sdpa"):
             raise ValueError("attn_impl must be 'manual' or 'sdpa'")
-
-
-@dataclass(frozen=True, slots=True)
-class CharTokenizer:
-    stoi: dict[str, int]
-    itos: dict[int, str]
-
-    @classmethod
-    def from_text(cls, text: str) -> CharTokenizer:
-        chars = sorted(set(text))
-        if not chars:
-            raise ValueError("cannot build a tokenizer from empty text")
-        stoi = {char: index for index, char in enumerate(chars)}
-        itos = {index: char for char, index in stoi.items()}
-        return cls(stoi=stoi, itos=itos)
-
-    def encode(self, text: str) -> torch.Tensor:
-        unknown = sorted(set(text) - self.stoi.keys())
-        if unknown:
-            raise ValueError(f"unknown characters: {unknown!r}")
-        return torch.tensor([self.stoi[char] for char in text], dtype=torch.long)
-
-    def decode(self, ids: Sequence[int]) -> str:
-        return "".join(self.itos[int(index)] for index in ids)
 
 
 class CausalSelfAttention(nn.Module):
@@ -391,31 +374,31 @@ def estimate_loss(model: nn.Module, batches: Sequence[Batch]) -> float:
 def save_checkpoint(
     path: Path,
     model: nn.Module,
-    tokenizer: CharTokenizer,
+    tokenizer: Tokenizer,
     step: int,
     history: list[dict[str, float]],
+    extra: dict[str, Any] | None = None,
 ) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     state = {name: tensor.detach().cpu() for name, tensor in model.state_dict().items()}
-    torch.save(
-        {
-            "model_state": state,
-            "arch": getattr(model, "arch", "gpt"),
-            "config": asdict(model.cfg),
-            "stoi": tokenizer.stoi,
-            "itos": tokenizer.itos,
-            "step": step,
-            "history": history,
-            "torch_version": str(torch.__version__),
-        },
-        path,
-    )
+    payload: dict[str, Any] = {
+        "model_state": state,
+        "arch": getattr(model, "arch", "gpt"),
+        "config": asdict(model.cfg),
+        **tokenizer_payload(tokenizer),
+        "step": step,
+        "history": history,
+        "torch_version": str(torch.__version__),
+    }
+    if extra:
+        payload.update(extra)
+    torch.save(payload, path)
     return path.stat().st_size
 
 
 def sample_text(
     model: nn.Module,
-    tokenizer: CharTokenizer,
+    tokenizer: Tokenizer,
     prompt: str,
     max_new_tokens: int,
     temperature: float,
@@ -456,6 +439,32 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         default="gpt",
         help="model architecture; gpt is the baseline",
+    )
+    parser.add_argument(
+        "--tokenizer",
+        choices=("char", "bpe"),
+        default="char",
+        help="char keeps the historical character-level mapping; "
+        "bpe trains a byte-level BPE on the training stories",
+    )
+    parser.add_argument(
+        "--bpe-vocab-size",
+        type=int,
+        default=16384,
+        help="target BPE vocabulary size when --tokenizer bpe",
+    )
+    parser.add_argument(
+        "--bpe-min-frequency",
+        type=int,
+        default=1,
+        help="minimum merge frequency when --tokenizer bpe",
+    )
+    parser.add_argument(
+        "--target-bpc",
+        type=float,
+        default=0.0,
+        help="stop after the first eval whose validation BPC is <= this value; "
+        "0 disables early stopping",
     )
     parser.add_argument(
         "--gpt-attn",
@@ -561,6 +570,12 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--eval-batches must be positive")
     if args.threads < 0:
         raise SystemExit("--threads must be non-negative (0 means auto)")
+    if args.bpe_vocab_size < 256:
+        raise SystemExit("--bpe-vocab-size must be at least 256")
+    if args.bpe_min_frequency < 1:
+        raise SystemExit("--bpe-min-frequency must be positive")
+    if args.target_bpc < 0.0:
+        raise SystemExit("--target-bpc must be non-negative (0 disables)")
 
     started = time.perf_counter()
     device = resolve_arch_device(resolve_device(args.device), args.arch)
@@ -570,15 +585,32 @@ def run(args: argparse.Namespace) -> None:
     stories = extract_stories(raw_text, args.stories)
     train_stories, val_stories = split_stories(stories, args.val_fraction)
 
-    tokenizer = CharTokenizer.from_text(join_stories(stories))
+    if args.tokenizer == "bpe":
+        tokenizer = train_bpe_cached(
+            join_stories(train_stories),
+            vocab_size=args.bpe_vocab_size,
+            min_frequency=args.bpe_min_frequency,
+            cache_dir=DATA_DIR / "tokenizers",
+        )
+    else:
+        tokenizer = CharTokenizer.from_text(join_stories(stories))
     train_text = join_stories(train_stories)
     val_text = join_stories(val_stories)
     train_data = tokenizer.encode(train_text)
     val_data = tokenizer.encode(val_text)
+    train_tokens_per_char = train_data.numel() / max(1, len(train_text))
+    val_tokens_per_char = val_data.numel() / max(1, len(val_text))
+    if args.tokenizer == "bpe" and tokenizer.vocab_size < args.bpe_vocab_size:
+        print(
+            f"warning: BPE vocab saturated at {tokenizer.vocab_size:,} "
+            f"(requested {args.bpe_vocab_size:,}); use more data for a "
+            "larger vocabulary",
+            flush=True,
+        )
 
     if args.arch == "gpt":
         config = Config(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_head=args.n_head,
@@ -588,7 +620,7 @@ def run(args: argparse.Namespace) -> None:
         model = GPT(config)
     elif args.arch == "fsm-la":
         config = FSMConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_head=args.n_head,
@@ -605,7 +637,7 @@ def run(args: argparse.Namespace) -> None:
         from src.hybrid import Hybrid, HybridConfig
 
         config = HybridConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_head=args.n_head,
@@ -621,7 +653,7 @@ def run(args: argparse.Namespace) -> None:
         model = Hybrid(config)
     elif args.arch == "fsm-r":
         config = ReservoirConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_scales=args.fsm_scales,
             feature_dim=args.fsm_feature_dim,
@@ -634,7 +666,7 @@ def run(args: argparse.Namespace) -> None:
         model = FSMReservoir(config)
     elif args.arch in ("lru", "gla"):
         config = SSMConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_embd=args.n_embd,
@@ -645,7 +677,7 @@ def run(args: argparse.Namespace) -> None:
         model = SSM(config)
     elif args.arch == "recursive":
         config = RecursiveConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.recursive_blocks,
             n_head=args.n_head,
@@ -656,7 +688,7 @@ def run(args: argparse.Namespace) -> None:
         model = RecursiveGPT(config)
     elif args.arch == "fractal":
         config = FractalConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.fractal_blocks,
             n_head=args.n_head,
@@ -666,7 +698,7 @@ def run(args: argparse.Namespace) -> None:
         model = FractalHierarchy(config)
     elif args.arch == "vsa":
         config = VSAConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_scales=args.vsa_scales,
             feature_dim=args.vsa_feature_dim,
@@ -678,7 +710,7 @@ def run(args: argparse.Namespace) -> None:
         model = VSA(config)
     elif args.arch == "nca":
         config = NCAConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_embd=args.n_embd,
             n_steps=args.nca_steps,
@@ -687,7 +719,7 @@ def run(args: argparse.Namespace) -> None:
         model = NCA(config)
     elif args.arch == "mdlm":
         config = DiffusionConfig(
-            vocab_size=len(tokenizer.stoi),
+            vocab_size=tokenizer.vocab_size,
             block_size=args.block_size,
             n_layer=args.n_layer,
             n_head=args.n_head,
@@ -710,12 +742,13 @@ def run(args: argparse.Namespace) -> None:
     )
     print(
         f"data: {len(raw_text):,} cached chars | stories: {len(stories):,} | "
-        f"vocab: {config.vocab_size}",
+        f"vocab: {config.vocab_size} | tokenizer: {tokenizer.kind}",
         flush=True,
     )
     print(
         f"split: {len(train_stories):,} train / {len(val_stories):,} val stories | "
-        f"{train_data.numel():,} train chars / {val_data.numel():,} val chars",
+        f"{train_data.numel():,} train tokens / {val_data.numel():,} val tokens | "
+        f"{train_tokens_per_char:.3f} train tok/char",
         flush=True,
     )
     description = model.describe() if hasattr(model, "describe") else ""
@@ -752,6 +785,9 @@ def run(args: argparse.Namespace) -> None:
     train_generator = torch.Generator().manual_seed(args.seed)
 
     history: list[dict[str, float]] = []
+    target_reached = False
+    target_step: int | None = None
+    target_time_s: float | None = None
     model.train()
     training_started = time.perf_counter()
 
@@ -759,29 +795,61 @@ def run(args: argparse.Namespace) -> None:
         if step % args.eval_every == 0 or step == args.steps:
             train_loss = estimate_loss(model, train_eval_batches)
             val_loss = estimate_loss(model, val_eval_batches)
+            train_bpc = train_loss / math.log(2) * train_tokens_per_char
+            val_bpc = val_loss / math.log(2) * val_tokens_per_char
             elapsed = time.perf_counter() - training_started
+            if args.target_bpc > 0.0 and val_bpc <= args.target_bpc:
+                target_reached = True
+                target_step = step
+                target_time_s = elapsed
             record = {
                 "step": step,
                 "train_loss": train_loss,
                 "val_loss": val_loss,
+                "train_bpc": train_bpc,
+                "val_bpc": val_bpc,
                 "val_perplexity": math.exp(val_loss),
                 "elapsed_s": elapsed,
             }
             history.append(record)
             print(
                 f"eval step {step:5d} | train {train_loss:.4f} | "
-                f"val {val_loss:.4f} | val_ppl {record['val_perplexity']:8.2f} | "
+                f"val {val_loss:.4f} | val_bpc {val_bpc:.4f} | "
+                f"val_ppl {record['val_perplexity']:8.2f} | "
                 f"{elapsed:7.1f}s",
                 flush=True,
             )
             checkpoint_bytes = save_checkpoint(
-                args.out, model, tokenizer, step, history
+                args.out,
+                model,
+                tokenizer,
+                step,
+                history,
+                extra={
+                    "target_bpc": args.target_bpc,
+                    "target_reached": target_reached,
+                    "target_step": target_step,
+                    "target_time_s": target_time_s,
+                    "tokens_seen": step * args.batch * config.block_size,
+                    "tokenizer": tokenizer.kind,
+                    "tokens_per_char": {
+                        "train": train_tokens_per_char,
+                        "val": val_tokens_per_char,
+                    },
+                },
             )
             print(
                 f"  checkpoint: {args.out} ({checkpoint_bytes / 1024:.1f} KiB)",
                 flush=True,
             )
             model.train()
+            if target_reached:
+                print(
+                    f"  target BPC {args.target_bpc:.4f} reached at step {step} "
+                    f"({elapsed:.1f}s)",
+                    flush=True,
+                )
+                break
 
         if step == args.steps:
             break
@@ -828,8 +896,25 @@ def run(args: argparse.Namespace) -> None:
     print(f"  initial_train_loss: {history[0]['train_loss']:.4f}", flush=True)
     print(f"  final_train_loss: {final['train_loss']:.4f}", flush=True)
     print(f"  final_val_loss: {final['val_loss']:.4f}", flush=True)
+    print(f"  final_train_bpc: {final['train_bpc']:.4f}", flush=True)
+    print(f"  final_val_bpc: {final['val_bpc']:.4f}", flush=True)
     print(f"  final_val_perplexity: {final['val_perplexity']:.2f}", flush=True)
     print(f"  train_loss_monotonic: {monotonic}", flush=True)
+    print(f"  tokenizer: {tokenizer.kind} | vocab {config.vocab_size}", flush=True)
+    print(
+        f"  tokens_per_char: train {train_tokens_per_char:.4f} | "
+        f"val {val_tokens_per_char:.4f}",
+        flush=True,
+    )
+    print(f"  target_bpc: {args.target_bpc:.4f}", flush=True)
+    print(f"  target_reached: {target_reached}", flush=True)
+    if target_reached:
+        print(f"  target_step: {target_step}", flush=True)
+        print(f"  target_time_s: {target_time_s:.1f}", flush=True)
+        print(
+            f"  target_tokens_seen: {target_step * args.batch * config.block_size:,}",
+            flush=True,
+        )
     print(f"  training_wall_s: {training_wall:.1f}", flush=True)
     print(f"  total_wall_s: {time.perf_counter() - started:.1f}", flush=True)
     print(f"  checkpoint_bytes: {args.out.stat().st_size}", flush=True)
