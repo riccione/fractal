@@ -208,6 +208,22 @@ VARIANTS: dict[str, dict[str, Any]] = {
         "arch": "byte-patch",
         "extra": ["--patch-size", "16"],
     },
+    "mor-2": {
+        "arch": "mor",
+        "extra": ["--n-layer", "2", "--mor-recursions", "2"],
+    },
+    "mor-3": {
+        "arch": "mor",
+        "extra": ["--n-layer", "2", "--mor-recursions", "3"],
+    },
+    "mor-4": {
+        "arch": "mor",
+        "extra": ["--n-layer", "2", "--mor-recursions", "4"],
+    },
+    "mor-2x4": {
+        "arch": "mor",
+        "extra": ["--n-layer", "4", "--mor-recursions", "2"],
+    },
 }
 
 

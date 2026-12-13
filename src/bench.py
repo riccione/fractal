@@ -77,6 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
             "nca",
             "mdlm",
             "byte-patch",
+            "mor",
         ),
         default="gpt",
         help="architecture used when no checkpoint is given",
@@ -118,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--nca-steps", type=int, default=4)
     parser.add_argument("--nca-kernel", type=int, default=3)
     parser.add_argument("--patch-size", type=int, default=4)
+    parser.add_argument("--mor-recursions", type=int, default=2)
     parser.add_argument("--diffusion-mask-min", type=float, default=0.05)
     parser.add_argument("--diffusion-mask-max", type=float, default=1.0)
     parser.add_argument("--diffusion-sampling-steps", type=int, default=32)
@@ -278,6 +280,15 @@ def run(args: argparse.Namespace) -> None:
                 "n_layer": args.n_layer,
                 "n_head": args.n_head,
                 "n_embd": args.n_embd,
+            }
+        elif arch == "mor":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "n_recursions": args.mor_recursions,
             }
         elif arch == "mdlm":
             config_dict = {
