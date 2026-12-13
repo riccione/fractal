@@ -16,6 +16,15 @@ GIT_SSH_KEY=""
 CUDA_INDEX="${CUDA_INDEX:-}"
 THREADS="0"
 SEEDS="1337"
+VARIANTS=""
+STORIES="2000"
+STEPS="2000"
+EVAL_EVERY="250"
+BATCH="16"
+BLOCK_SIZE="128"
+TEST_STORIES="500"
+EVAL_BATCHES="20"
+DESTROY=0
 MAX_WAIT="${MAX_WAIT:-14400}"
 POLL="${POLL:-20}"
 NETRC_LOCAL=""
@@ -31,21 +40,31 @@ usage() {
   cat <<'EOF'
 Usage: ./infra/run_remote.sh --profile cpu|gpu [options]
 
-Assumes Terraform has already created the instance. It never applies or
-destroys infrastructure.
+Assumes Terraform has already created the instance. It does not apply
+infrastructure; pass --destroy to tear it down after downloading results.
 
 Options:
   --profile cpu|gpu       Required. Selects the result label.
-  --experiment NAME       all | phase1 | k_sweep | data | smoke (default: all)
+  --experiment NAME       all | phase1 | k_sweep | data | matrix | smoke
+                          (default: all)
   --branch NAME           Git branch on the instance (default: main)
   --repo-url URL          Git clone URL. Defaults to origin, converted to HTTPS.
   --git-token TOKEN       HTTPS token for a private repo. Or set GIT_TOKEN.
   --git-ssh-key PATH      SSH private key for a private SSH repo.
   --threads N             CPU threads passed to experiments (0 = auto).
   --seeds "1337 ..."      Seed list (default: 1337).
+  --variants "a b c"      Matrix variants (default: the radical comparison set).
+  --stories N             Training stories for the matrix (default: 2000).
+  --steps N               Training steps for the matrix (default: 2000).
+  --eval-every N          Eval interval for the matrix (default: 250).
+  --batch N               Batch size for the matrix (default: 16).
+  --block-size N          Context length for the matrix (default: 128).
+  --test-stories N        Held-out test stories for the matrix (default: 500).
+  --eval-batches N        Eval batches per split for the matrix (default: 20).
   --results-dir DIR       Local result root (default: infra/results).
   --max-wait SECONDS      Maximum wait for the remote run (default: 14400).
   --poll SECONDS          Poll interval (default: 20).
+  --destroy               Run terraform destroy after downloading results.
 EOF
 }
 
@@ -59,9 +78,18 @@ while [ $# -gt 0 ]; do
     --git-ssh-key) GIT_SSH_KEY="$2"; shift 2 ;;
     --threads) THREADS="$2"; shift 2 ;;
     --seeds) SEEDS="$2"; shift 2 ;;
+    --variants) VARIANTS="$2"; shift 2 ;;
+    --stories) STORIES="$2"; shift 2 ;;
+    --steps) STEPS="$2"; shift 2 ;;
+    --eval-every) EVAL_EVERY="$2"; shift 2 ;;
+    --batch) BATCH="$2"; shift 2 ;;
+    --block-size) BLOCK_SIZE="$2"; shift 2 ;;
+    --test-stories) TEST_STORIES="$2"; shift 2 ;;
+    --eval-batches) EVAL_BATCHES="$2"; shift 2 ;;
     --results-dir) RESULTS_ROOT="$2"; shift 2 ;;
     --max-wait) MAX_WAIT="$2"; shift 2 ;;
     --poll) POLL="$2"; shift 2 ;;
+    --destroy) DESTROY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage; exit 2 ;;
   esac
@@ -73,7 +101,7 @@ case "$PROFILE" in
 esac
 
 case "$EXPERIMENT" in
-  all|phase1|k_sweep|data|smoke) ;;
+  all|phase1|k_sweep|data|matrix|smoke) ;;
   *) echo "invalid --experiment: $EXPERIMENT" >&2; exit 2 ;;
 esac
 
@@ -180,6 +208,14 @@ KEY_REMOTE=""
   printf 'PROFILE=%q\n' "$PROFILE"
   printf 'THREADS=%q\n' "$THREADS"
   printf 'SEEDS=%q\n' "$SEEDS"
+  printf 'VARIANTS=%q\n' "$VARIANTS"
+  printf 'STORIES=%q\n' "$STORIES"
+  printf 'STEPS=%q\n' "$STEPS"
+  printf 'EVAL_EVERY=%q\n' "$EVAL_EVERY"
+  printf 'BATCH=%q\n' "$BATCH"
+  printf 'BLOCK_SIZE=%q\n' "$BLOCK_SIZE"
+  printf 'TEST_STORIES=%q\n' "$TEST_STORIES"
+  printf 'EVAL_BATCHES=%q\n' "$EVAL_BATCHES"
 } > "$ENV_FILE"
 
 if [ -n "$CUDA_INDEX" ]; then
@@ -278,7 +314,19 @@ if [ "$TIMED_OUT" -eq 1 ]; then
   echo "the remote run may still be running; check $RESULT_DIR/run.log" >&2
 fi
 echo
-echo "Instance is still running. Destroy it when you are done:"
-echo "  cd infra/terraform && terraform destroy -var-file=${PROFILE}.tfvars"
+if [ "$DESTROY" -eq 1 ]; then
+  echo "Destroying infrastructure for profile $PROFILE..."
+  if terraform -chdir="$TF_DIR" destroy \
+    -var-file="${PROFILE}.tfvars" -auto-approve; then
+    echo "Infrastructure destroyed."
+  else
+    echo "warning: terraform destroy failed; check the instance manually" >&2
+    exit 4
+  fi
+else
+  echo "Instance is still running. Destroy it when you are done:"
+  echo "  cd infra/terraform && terraform destroy -var-file=${PROFILE}.tfvars"
+  echo "Or re-run with --destroy next time."
+fi
 
 exit "$REMOTE_STATUS"
