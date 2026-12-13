@@ -2,7 +2,9 @@
 
 Terraform provisions one EC2 instance for CPU or GPU experiments. A separate
 wrapper uploads the experiment runner over SSH, starts it, waits, and downloads
-the results. **You start and destroy the instance manually.**
+the results. You can start and destroy the instance manually, or use
+`infra/run_matrix.sh` to apply, run the comparison matrix, download results,
+and destroy in one command.
 
 ## Prerequisites
 
@@ -71,6 +73,21 @@ or:
 ./infra/run_remote.sh --profile gpu --experiment all
 ```
 
+For the full radical comparison matrix, use the one-command wrapper. It applies
+Terraform, runs the matrix, downloads the results, and destroys the instance
+unless `--keep` is set:
+
+```bash
+./infra/run_matrix.sh \
+  --profile cpu \
+  --branch feat/radical-experiments \
+  --threads 8 \
+  --seeds "1337 1338 1339"
+```
+
+Use `--dry-run` to inspect the commands without launching anything, and
+`--keep` to leave the instance running for debugging.
+
 If the NVIDIA driver needs a different CUDA wheel, pass the index through:
 
 ```bash
@@ -87,7 +104,7 @@ The script:
 5. Installs the CPU or CUDA environment.
 6. Runs a smoke test, then the selected experiment suite.
 7. Downloads reports, logs, checkpoints, environment details, and the run log.
-8. Leaves the instance running.
+8. Leaves the instance running unless `--destroy` is passed.
 
 Results are stored under:
 
@@ -106,7 +123,10 @@ infra/results/<timestamp>-<profile>/
 ### Repository and branch
 
 By default, `run_remote.sh` converts `git remote get-url origin` to HTTPS and
-uses branch `main`. Override with:
+uses branch `main`. The radical matrix currently lives on
+`feat/radical-experiments`; pass `--branch feat/radical-experiments` until it is
+merged, or merge it first. `run_matrix.sh` defaults to that branch. Override
+with:
 
 ```bash
 ./infra/run_remote.sh \
@@ -139,11 +159,57 @@ Do not pass tokens in the URL; they can end up in logs.
 | `phase1` | GPT 2k/4.2k steps and FSM-LA 2k/4.2k steps, seed 1337 |
 | `k_sweep` | FSM-LA K=2, 3, 6 at 2k steps |
 | `data` | 30 MB slice, 20k stories, 5k steps, GPT and FSM-LA |
+| `matrix` | `src.compare` across the radical variants and controls, with eval and benchmarks |
 | `all` | `phase1`, then `k_sweep`, then `data` |
+
+`matrix` is the suite for the radical experiment agenda. Its defaults are the
+full comparison set:
+
+```text
+gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r
+lru gla mdlm recursive fractal vsa nca
+```
+
+The suite writes `compare_*.json`, `compare_*.md`, per-run eval reports,
+per-run benchmark reports, and checkpoints under the run's `out/` directory.
+
+Matrix options:
+
+```bash
+./infra/run_remote.sh \
+  --profile cpu \
+  --experiment matrix \
+  --branch feat/radical-experiments \
+  --threads 8 \
+  --seeds "1337 1338 1339" \
+  --variants "lru gla mdlm recursive fractal vsa nca" \
+  --stories 2000 --steps 2000 --eval-every 250 \
+  --batch 16 --block-size 128 --test-stories 500
+```
+
+For a token-matched long-context run:
+
+```bash
+./infra/run_remote.sh \
+  --profile cpu --experiment matrix \
+  --branch feat/radical-experiments --threads 8 \
+  --seeds "1337 1338 1339" \
+  --block-size 512 --steps 500
+```
+
+Use `--threads 8` on `c7i.4xlarge` and `--threads 4` on `g4dn.xlarge`.
+`--threads 0` uses every vCPU and can oversubscribe the physical cores.
+
+Use `--destroy` with `run_remote.sh` to destroy the instance after downloading
+results. The `run_matrix.sh` wrapper does this automatically.
 
 `all` is the default and can take a while, especially on CPU.
 
 ## 4. Destroy the instance
+
+`run_matrix.sh` destroys the instance automatically after downloading results
+unless `--keep` is set. `run_remote.sh --destroy` does the same for a manual
+run. Otherwise, destroy it explicitly:
 
 ```bash
 cd infra/terraform
@@ -163,8 +229,11 @@ Terraform creates:
 - encrypted gp3 root volume
 - user data that installs `git`, `curl`, and `uv`
 
-The wrapper does not run `terraform apply` or `terraform destroy`. It only talks
-to the instance over SSH.
+`run_remote.sh` does not run `terraform apply`; it only talks to an existing
+instance over SSH. Pass `--destroy` to tear the instance down after results are
+downloaded. `run_matrix.sh` is the full wrapper: it runs `terraform init` and
+`terraform apply`, calls `run_remote.sh --experiment matrix`, and runs
+`terraform destroy` on exit unless `--keep` is set.
 
 ## Troubleshooting
 
@@ -174,6 +243,12 @@ to the instance over SSH.
   log, then try `CUDA_INDEX=https://download.pytorch.org/whl/cu121` when
   installing. The remote runner calls `scripts/setup_cuda.sh`.
 - **GPU quota**: g4dn.xlarge requires the `g4dn`/`g` quota in the target region.
+- **`matrix` rejects a variant**: the instance cloned a branch without the
+  radical code. Use `--branch feat/radical-experiments` or merge it first.
+- **CPU run is slower than expected**: use `--threads 8` on `c7i.4xlarge`.
+  `--threads 0` selects all 16 vCPUs and can oversubscribe the 8 physical cores.
+- **`terraform destroy` fails after a custom apply**: pass the same
+  `TF_VAR_*` environment variables or tfvars used for `apply`.
 - **No default VPC**: set `subnet_id` or adapt `main.tf`.
 - **AMI not found**: pass `ami_id` explicitly or use another region.
 - **Results missing**: the wrapper still downloads logs when the remote command

@@ -219,6 +219,34 @@ PY
   done
 }
 
+run_matrix() {
+  local variants="${VARIANTS:-gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 \
+fsm-r lru gla mdlm recursive fractal vsa nca}"
+  local stories="${STORIES:-2000}"
+  local steps="${STEPS:-2000}"
+  local eval_every="${EVAL_EVERY:-250}"
+  local batch="${BATCH:-16}"
+  local block_size="${BLOCK_SIZE:-128}"
+  local test_stories="${TEST_STORIES:-500}"
+  local eval_batches="${EVAL_BATCHES:-20}"
+
+  "$PYTHON" -m src.compare \
+    --variants $variants \
+    --seeds $SEEDS \
+    --stories "$stories" \
+    --steps "$steps" \
+    --eval-every "$eval_every" \
+    --batch "$batch" \
+    --block-size "$block_size" \
+    --eval-batches "$eval_batches" \
+    --test-stories "$test_stories" \
+    --device auto \
+    --threads "$THREADS" \
+    --checkpoint-dir "$OUT/checkpoints" \
+    --report-dir "$OUT/reports" \
+    --log-dir "$OUT/logs"
+}
+
 run_smoke() {
   local seed name
   for seed in $SEEDS; do
@@ -244,6 +272,9 @@ case "$EXPERIMENT" in
   data)
     run_data
     ;;
+  matrix)
+    run_matrix
+    ;;
   all)
     run_phase1
     run_k_sweep
@@ -265,6 +296,14 @@ esac
   echo "finished_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "seeds=$SEEDS"
   echo "threads=$THREADS"
+  echo "variants=${VARIANTS:-}"
+  echo "stories=${STORIES:-2000}"
+  echo "steps=${STEPS:-2000}"
+  echo "eval_every=${EVAL_EVERY:-250}"
+  echo "batch=${BATCH:-16}"
+  echo "block_size=${BLOCK_SIZE:-128}"
+  echo "test_stories=${TEST_STORIES:-500}"
+  echo "eval_batches=${EVAL_BATCHES:-20}"
 } > "$OUT/manifest.txt"
 
 echo "experiment complete: $EXPERIMENT"
