@@ -22,6 +22,8 @@ later.
 | E1 pure recurrent / SSM | `src/ssm.py` | `--arch lru`, `--arch gla` | LRU + GLA implemented; DeltaNet pending |
 | E2 masked diffusion LM | `src/diffusion.py` | `--arch mdlm` | implemented |
 | E3 recursive depth | `src/recursive.py` | `--arch recursive` | implemented |
+| E3b low-rank weights | `src/lowrank.py` | `--arch lowrank` | implemented |
+| E3c mixture-of-depths | `src/mod.py` | `--arch mod` | implemented |
 | E4 fractal / multi-scale hierarchy | `src/fractal.py` | `--arch fractal` | two-level causal hierarchy implemented |
 | E5 multi-scale VSA | `src/vsa.py` | `--arch vsa` | implemented |
 | E6 neural cellular automaton | `src/nca.py` | `--arch nca` | implemented |
