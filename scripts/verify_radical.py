@@ -17,6 +17,7 @@ from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fractal import FractalConfig, FractalHierarchy
 from src.nca import NCA, NCAConfig
 from src.ssm import SSM, SSMConfig
+from src.tokenizer import BPETokenizer
 from src.vsa import VSA, VSAConfig
 
 torch.set_num_threads(1)
@@ -102,8 +103,28 @@ def check_diffusion() -> None:
     print(f"PASS mdlm       generation             shape={tuple(output.shape)}")
 
 
+def check_bpe_tokenizer() -> None:
+    text = (
+        "Once upon a time there was a little girl. "
+        "She found a red ball under a big tree. "
+    ) * 40
+    tokenizer = BPETokenizer.train(text, vocab_size=512, min_frequency=2)
+    ids = tokenizer.encode(text)
+    decoded = tokenizer.decode(ids.tolist())
+    assert decoded == text, "BPE decode did not round-trip"
+    assert tokenizer.vocab_size >= 256
+    assert ids.numel() < len(text), "BPE did not reduce the token count"
+    restored = BPETokenizer.from_state(tokenizer.state_dict())
+    assert restored.decode(restored.encode("Once upon a time").tolist()) == "Once upon a time"
+    print(
+        f"PASS bpe        round-trip            "
+        f"vocab={tokenizer.vocab_size} tok/char={ids.numel() / len(text):.3f}"
+    )
+
+
 def main() -> int:
     torch.manual_seed(1337)
+    check_bpe_tokenizer()
     check_ssm("lru")
     check_ssm("gla")
     check_vsa()
