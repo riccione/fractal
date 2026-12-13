@@ -29,6 +29,7 @@ from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 from src.fractal import FractalConfig, FractalHierarchy
 from src.nca import NCA, NCAConfig
+from src.mor import MoR, MoRConfig
 from src.patch_model import BytePatchLM, PatchConfig
 from src.recursive import RecursiveConfig, RecursiveGPT
 from src.runtime import (
@@ -261,6 +262,8 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         return VSA(VSAConfig(**config))
     if arch == "nca":
         return NCA(NCAConfig(**config))
+    if arch == "mor":
+        return MoR(MoRConfig(**config))
     if arch == "byte-patch":
         return BytePatchLM(PatchConfig(**config))
     if arch == "mdlm":
@@ -446,6 +449,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-head", type=int, default=4)
     parser.add_argument("--n-embd", type=int, default=64)
     parser.add_argument(
+        "--mor-recursions",
+        type=int,
+        default=2,
+        help="recursion depth for --arch mor",
+    )
+    parser.add_argument(
         "--arch",
         choices=(
             "gpt",
@@ -460,6 +469,7 @@ def build_parser() -> argparse.ArgumentParser:
             "nca",
             "mdlm",
             "byte-patch",
+            "mor",
         ),
         default="gpt",
         help="model architecture; gpt is the baseline",
@@ -635,6 +645,10 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--bag-size must be positive")
     if args.patch_size < 1:
         raise SystemExit("--patch-size must be positive")
+    if args.mor_recursions < 1:
+        raise SystemExit("--mor-recursions must be positive")
+    if args.arch == "mor" and args.data_unit != "tokens":
+        raise SystemExit("--arch mor does not support --data-unit bags")
     if not 0.0 <= args.bag_ratio <= 1.0:
         raise SystemExit("--bag-ratio must be between 0 and 1")
     if args.arch == "byte-patch":
@@ -785,6 +799,16 @@ def run(args: argparse.Namespace) -> None:
             deep_supervision=not args.recursive_no_deep_supervision,
         )
         model = RecursiveGPT(config)
+    elif args.arch == "mor":
+        config = MoRConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            n_recursions=args.mor_recursions,
+        )
+        model = MoR(config)
     elif args.arch == "fractal":
         config = FractalConfig(
             vocab_size=tokenizer.vocab_size,

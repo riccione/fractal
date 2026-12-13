@@ -240,6 +240,26 @@ The short version is that tokenization is a compute hyperparameter, but this
 repo is data-limited at 1.5M bytes, so a fixed-patch BLT-lite compression sweep
 is the sensible first experiment rather than a full BLT implementation.
 
+### Mixture-of-Recursions
+
+`--arch mor` reuses a shared block stack and routes each token to a different
+recursion depth. The first pass keeps all tokens; deeper passes keep a
+capacity-controlled top-k subset. Tokens that exit keep their current hidden
+state.
+
+```bash
+uv run python -m src.pipeline \
+  --arch mor --n-layer 2 --mor-recursions 2 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/mor_2.pt
+```
+
+This is a MoR-lite: expert-choice routing, per-sequence top-k compaction,
+recursion-wise attention, and gated residual updates. It does not yet implement
+token-choice routing, persistent KV caches, or depth-wise inference batching.
+The design and experiment plan are in
+[`docs/mixture-of-recursions-plan.md`](docs/mixture-of-recursions-plan.md).
+
 ## Model
 
 A small decoder-only transformer:
@@ -592,6 +612,8 @@ implementation-first experiments; no training results are claimed yet.
 | `lru` | `src/ssm.py` | real diagonal linear recurrent unit, chunkwise scan, recurrent decode |
 | `gla` | `src/ssm.py` | input-gated linear attention, chunkwise scan, recurrent decode |
 | `recursive` | `src/recursive.py` | weight-shared transformer depth with optional deep supervision |
+| `mor` | `src/mor.py` | shared transformer stack with expert-choice adaptive recursion depth |
+| `byte-patch` | `src/patch_model.py` | fixed-patch byte-level BLT-lite compression probe |
 | `fractal` | `src/fractal.py` | two-level causal hierarchy with a shared transformer block |
 | `vsa` | `src/vsa.py` | fixed multi-scale complex phasor memory with a trained readout |
 | `nca` | `src/nca.py` | causal, weight-shared 1D cellular automaton |
@@ -714,6 +736,7 @@ src/cache.py      KV and recurrent decode caches
 src/parity.py     exact/fast attention, scan, and cache parity harness
 src/ssm.py        LRU and gated linear attention
 src/recursive.py  recursive-depth transformer
+src/mor.py        shared-stack mixture-of-recursions
 src/fractal.py    two-level causal fractal hierarchy
 src/vsa.py        multi-scale complex phasor memory
 src/nca.py        causal neural cellular automaton

@@ -17,6 +17,7 @@ import torch.nn.functional as F
 from src.bags import bag_logits, bag_mce_loss, make_bag_batch
 from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fractal import FractalConfig, FractalHierarchy
+from src.mor import MoR, MoRConfig
 from src.nca import NCA, NCAConfig
 from src.pipeline import Config, GPT
 from src.ssm import SSM, SSMConfig
@@ -173,10 +174,36 @@ def check_bags() -> None:
     )
 
 
+def check_mor() -> None:
+    config = MoRConfig(
+        vocab_size=20,
+        block_size=32,
+        n_layer=1,
+        n_head=4,
+        n_embd=16,
+        n_recursions=3,
+    )
+    model = MoR(config)
+    inputs = torch.randint(0, 20, (2, 32))
+    targets = torch.randint(0, 20, (2, 32))
+    logits, loss = model(inputs, targets)
+    assert logits.shape == (2, 32, 20)
+    assert loss is not None
+    loss.backward()
+    expected = [32, 22, 11]
+    assert model.last_active_counts == expected, model.last_active_counts
+    assert any(parameter.grad is not None for parameter in model.parameters())
+    print(
+        f"PASS mor        routing              active={model.last_active_counts} "
+        f"loss={float(loss.detach()):.4f}"
+    )
+
+
 def main() -> int:
     torch.manual_seed(1337)
     check_bpe_tokenizer()
     check_bags()
+    check_mor()
     check_ssm("lru")
     check_ssm("gla")
     check_vsa()
