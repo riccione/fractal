@@ -200,6 +200,21 @@ For a token-matched long-context run:
 Use `--threads 8` on `c7i.4xlarge` and `--threads 4` on `g4dn.xlarge`.
 `--threads 0` uses every vCPU and can oversubscribe the physical cores.
 
+For BPE:
+
+```bash
+./infra/run_matrix.sh \
+  --profile cpu --threads 8 \
+  --tokenizer bpe --bpe-vocab-size 16384 \
+  --seeds "1337 1338 1339" \
+  --target-bpc 1.8
+```
+
+`run_remote.sh` accepts the same `--tokenizer`, `--bpe-vocab-size`, and
+`--bpe-min-frequency` options. `run_matrix.sh` forwards them automatically.
+The checkpoint stores the tokenizer state, so `evaluate`, `bench`, and
+`probes` work without rebuilding it.
+
 Use `--destroy` with `run_remote.sh` to destroy the instance after downloading
 results. The `run_matrix.sh` wrapper does this automatically.
 

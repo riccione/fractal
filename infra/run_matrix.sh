@@ -20,6 +20,10 @@ BATCH="16"
 BLOCK_SIZE="128"
 TEST_STORIES="500"
 EVAL_BATCHES="20"
+TOKENIZER="char"
+BPE_VOCAB_SIZE="16384"
+BPE_MIN_FREQUENCY="1"
+TARGET_BPC="0.0"
 RESULTS_DIR=""
 MAX_WAIT="21600"
 POLL="30"
@@ -49,6 +53,10 @@ Options:
   --block-size N          Context length (default: 128).
   --test-stories N        Held-out test stories (default: 500).
   --eval-batches N        Eval batches per split (default: 20).
+  --tokenizer char|bpe    Tokenizer (default: char).
+  --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
+  --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
+  --target-bpc VALUE      Stop at validation BPC <= VALUE (default: 0 = off).
   --results-dir DIR       Local result root (default: infra/results).
   --repo-url URL          Git clone URL. Defaults to origin.
   --git-ssh-key PATH      SSH private key for a private SSH repo.
@@ -78,6 +86,10 @@ while [ $# -gt 0 ]; do
     --block-size) BLOCK_SIZE="$2"; shift 2 ;;
     --test-stories) TEST_STORIES="$2"; shift 2 ;;
     --eval-batches) EVAL_BATCHES="$2"; shift 2 ;;
+    --tokenizer) TOKENIZER="$2"; shift 2 ;;
+    --bpe-vocab-size) BPE_VOCAB_SIZE="$2"; shift 2 ;;
+    --bpe-min-frequency) BPE_MIN_FREQUENCY="$2"; shift 2 ;;
+    --target-bpc) TARGET_BPC="$2"; shift 2 ;;
     --results-dir) RESULTS_DIR="$2"; shift 2 ;;
     --repo-url) REPO_URL="$2"; shift 2 ;;
     --git-ssh-key) GIT_SSH_KEY="$2"; shift 2 ;;
@@ -93,6 +105,11 @@ done
 case "$PROFILE" in
   cpu|gpu) ;;
   *) echo "--profile cpu|gpu is required" >&2; usage; exit 2 ;;
+esac
+
+case "$TOKENIZER" in
+  char|bpe) ;;
+  *) echo "invalid --tokenizer: $TOKENIZER" >&2; exit 2 ;;
 esac
 
 if [ -z "$THREADS" ]; then
@@ -134,6 +151,10 @@ RUN_ARGS=(
   --block-size "$BLOCK_SIZE"
   --test-stories "$TEST_STORIES"
   --eval-batches "$EVAL_BATCHES"
+  --tokenizer "$TOKENIZER"
+  --bpe-vocab-size "$BPE_VOCAB_SIZE"
+  --bpe-min-frequency "$BPE_MIN_FREQUENCY"
+  --target-bpc "$TARGET_BPC"
   --max-wait "$MAX_WAIT"
   --poll "$POLL"
 )

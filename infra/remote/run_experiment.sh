@@ -35,6 +35,22 @@ fi
 : "${PROFILE:=cpu}"
 : "${THREADS:=0}"
 : "${SEEDS:=1337}"
+: "${TOKENIZER:=char}"
+: "${BPE_VOCAB_SIZE:=16384}"
+: "${BPE_MIN_FREQUENCY:=1}"
+: "${TARGET_BPC:=0.0}"
+
+TOKENIZER_ARGS=()
+if [ "$TOKENIZER" = "bpe" ]; then
+  TOKENIZER_ARGS=(
+    --tokenizer bpe
+    --bpe-vocab-size "$BPE_VOCAB_SIZE"
+    --bpe-min-frequency "$BPE_MIN_FREQUENCY"
+  )
+elif [ "$TOKENIZER" != "char" ]; then
+  echo "unknown TOKENIZER: $TOKENIZER" >&2
+  exit 2
+fi
 
 if [ -f "${GIT_NETRC:-}" ]; then
   cp "$GIT_NETRC" "$HOME/.netrc"
@@ -92,7 +108,8 @@ run_pipeline() {
   local seed=$2
   shift 2
   "$PYTHON" -m src.pipeline \
-    "$@" --device auto --threads "$THREADS" --seed "$seed" \
+    "$@" "${TOKENIZER_ARGS[@]}" --target-bpc "$TARGET_BPC" \
+    --device auto --threads "$THREADS" --seed "$seed" \
     --out "$OUT/checkpoints/$name.pt" \
     2>&1 | tee "$OUT/logs/$name.log"
 }
@@ -240,6 +257,8 @@ fsm-r lru gla mdlm recursive fractal vsa nca}"
     --block-size "$block_size" \
     --eval-batches "$eval_batches" \
     --test-stories "$test_stories" \
+    "${TOKENIZER_ARGS[@]}" \
+    --target-bpc "$TARGET_BPC" \
     --device auto \
     --threads "$THREADS" \
     --checkpoint-dir "$OUT/checkpoints" \
@@ -304,6 +323,10 @@ esac
   echo "block_size=${BLOCK_SIZE:-128}"
   echo "test_stories=${TEST_STORIES:-500}"
   echo "eval_batches=${EVAL_BATCHES:-20}"
+  echo "tokenizer=$TOKENIZER"
+  echo "bpe_vocab_size=$BPE_VOCAB_SIZE"
+  echo "bpe_min_frequency=$BPE_MIN_FREQUENCY"
+  echo "target_bpc=$TARGET_BPC"
 } > "$OUT/manifest.txt"
 
 echo "experiment complete: $EXPERIMENT"
