@@ -323,9 +323,7 @@ class FSM(nn.Module):
             f"{self.cfg.n_scales}scales"
         )
 
-    def forward(
-        self, idx: torch.Tensor, targets: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+    def embed_tokens(self, idx: torch.Tensor) -> torch.Tensor:
         _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
@@ -333,11 +331,26 @@ class FSM(nn.Module):
         if self.wpe is not None:
             positions = torch.arange(steps, device=idx.device)
             x = x + self.wpe(positions)
-        x = self.dropout(x)
+        return self.dropout(x)
+
+    def embed_bags(self, bags: torch.Tensor) -> torch.Tensor:
+        _, positions, _ = bags.shape
+        if positions > self.cfg.block_size:
+            raise ValueError("bag sequence is longer than block_size")
+        x = self.wte(bags).mean(dim=2)
+        if self.wpe is not None:
+            x = x + self.wpe(torch.arange(positions, device=bags.device))
+        return self.dropout(x)
+
+    def forward_embeddings(self, x: torch.Tensor) -> torch.Tensor:
         for block in self.blocks:
             x = block(x)
-        x = self.ln_f(x)
-        logits = self.lm_head(x)
+        return self.lm_head(self.ln_f(x))
+
+    def forward(
+        self, idx: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        logits = self.forward_embeddings(self.embed_tokens(idx))
         loss = None
         if targets is not None:
             loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))

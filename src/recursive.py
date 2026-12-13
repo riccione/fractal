@@ -118,15 +118,29 @@ class RecursiveGPT(nn.Module):
             raise RuntimeError("recursive model produced no logits")
         return logits, loss
 
-    def forward(
-        self, idx: torch.Tensor, targets: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+    def embed_tokens(self, idx: torch.Tensor) -> torch.Tensor:
         _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
         positions = torch.arange(steps, device=idx.device)
-        x = self.dropout(self.wte(idx) + self.wpe(positions))
-        return self._recurse(x, targets)
+        return self.dropout(self.wte(idx) + self.wpe(positions))
+
+    def embed_bags(self, bags: torch.Tensor) -> torch.Tensor:
+        _, positions, _ = bags.shape
+        if positions > self.cfg.block_size:
+            raise ValueError("bag sequence is longer than block_size")
+        x = self.wte(bags).mean(dim=2)
+        x = x + self.wpe(torch.arange(positions, device=bags.device))
+        return self.dropout(x)
+
+    def forward_embeddings(self, x: torch.Tensor) -> torch.Tensor:
+        logits, _ = self._recurse(x, None)
+        return logits
+
+    def forward(
+        self, idx: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        return self._recurse(self.embed_tokens(idx), targets)
 
     @torch.no_grad()
     def generate(

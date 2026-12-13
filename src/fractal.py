@@ -101,16 +101,25 @@ class FractalHierarchy(nn.Module):
             x = block(x)
         return x
 
-    def forward(
-        self, idx: torch.Tensor, targets: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        batch, steps = idx.shape
+    def embed_tokens(self, idx: torch.Tensor) -> torch.Tensor:
+        _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
+        positions = torch.arange(steps, device=idx.device)
+        return self.dropout(self.wte(idx) + self.wpe(positions))
+
+    def embed_bags(self, bags: torch.Tensor) -> torch.Tensor:
+        _, positions, _ = bags.shape
+        if positions > self.cfg.block_size:
+            raise ValueError("bag sequence is longer than block_size")
+        x = self.wte(bags).mean(dim=2)
+        x = x + self.wpe(torch.arange(positions, device=bags.device))
+        return self.dropout(x)
+
+    def forward_embeddings(self, x: torch.Tensor) -> torch.Tensor:
+        batch, steps, _ = x.shape
         chunk = self.cfg.chunk_size
         pad = (-steps) % chunk
-        positions = torch.arange(steps, device=idx.device)
-        x = self.dropout(self.wte(idx) + self.wpe(positions))
         if pad:
             x = torch.nn.functional.pad(x, (0, 0, 0, pad))
         padded = steps + pad
@@ -136,7 +145,12 @@ class FractalHierarchy(nn.Module):
         local = local.view(batch, chunks, chunk, self.cfg.n_embd)
         x = local.reshape(batch, padded, self.cfg.n_embd)[:, :steps]
 
-        logits = self.lm_head(self.ln_f(self.dropout(x)))
+        return self.lm_head(self.ln_f(self.dropout(x)))
+
+    def forward(
+        self, idx: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        logits = self.forward_embeddings(self.embed_tokens(idx))
         loss = None
         if targets is not None:
             loss = causal_lm_loss(logits, targets)
