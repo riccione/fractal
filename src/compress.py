@@ -16,11 +16,16 @@ from dataclasses import dataclass, field
 from typing import DefaultDict
 
 from src.pipeline import (
-    CharTokenizer,
+    DATA_DIR,
     extract_stories,
     fetch_slice,
     join_stories,
     split_stories,
+)
+from src.tokenizer import (
+    CharTokenizer,
+    Tokenizer,
+    train_bpe_cached,
 )
 
 Context = tuple[int, ...]
@@ -85,7 +90,7 @@ class InterpolatedNGram:
             return max(count - self.discount, 0.0) / total + backoff_weight * shorter
         return self._unigram_probability(token)
 
-    def bits_per_char(self, data: list[int]) -> float:
+    def bits_per_token(self, data: list[int]) -> float:
         if len(data) < 2:
             raise ValueError("need at least two tokens")
         total_bits = 0.0
@@ -108,6 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--order", type=int, default=4)
     parser.add_argument("--discount", type=float, default=0.75)
     parser.add_argument("--alpha", type=float, default=0.1)
+    parser.add_argument(
+        "--tokenizer",
+        choices=("char", "bpe"),
+        default="char",
+    )
+    parser.add_argument("--bpe-vocab-size", type=int, default=16384)
+    parser.add_argument("--bpe-min-frequency", type=int, default=1)
     return parser
 
 
@@ -130,39 +142,59 @@ def run(args: argparse.Namespace) -> None:
         )
     base = all_stories[: args.stories]
     train_stories, val_stories = split_stories(base, args.val_fraction)
-    tokenizer = CharTokenizer.from_text(join_stories(base))
-    train = tokenizer.encode(join_stories(train_stories)).tolist()
-    val = tokenizer.encode(join_stories(val_stories)).tolist()
+    if args.tokenizer == "bpe":
+        tokenizer: Tokenizer = train_bpe_cached(
+            join_stories(train_stories),
+            vocab_size=args.bpe_vocab_size,
+            min_frequency=args.bpe_min_frequency,
+            cache_dir=DATA_DIR / "tokenizers",
+        )
+    else:
+        tokenizer = CharTokenizer.from_text(join_stories(base))
+    train_text = join_stories(train_stories)
+    val_text = join_stories(val_stories)
+    train = tokenizer.encode(train_text).tolist()
+    val = tokenizer.encode(val_text).tolist()
 
-    candidates = [
-        story
-        for story in all_stories[args.stories :]
-        if set(story).issubset(tokenizer.stoi)
-    ][: args.test_stories]
-    test = tokenizer.encode(join_stories(candidates)).tolist() if candidates else []
+    if isinstance(tokenizer, CharTokenizer):
+        candidates = [
+            story
+            for story in all_stories[args.stories :]
+            if set(story).issubset(tokenizer.stoi)
+        ][: args.test_stories]
+    else:
+        candidates = list(all_stories[args.stories :])[: args.test_stories]
+    test_text = join_stories(candidates) if candidates else ""
+    test = tokenizer.encode(test_text).tolist() if test_text else []
 
     model = InterpolatedNGram(
         order=args.order,
         discount=args.discount,
         alpha=args.alpha,
-        vocab_size=len(tokenizer.stoi),
+        vocab_size=tokenizer.vocab_size,
     )
     fit_started = time.perf_counter()
     model.fit(train)
     fit_elapsed = time.perf_counter() - fit_started
 
+    split_texts = {"train": train_text, "val": val_text, "test": test_text}
     print(
-        f"n-gram order {args.order} | vocab {len(tokenizer.stoi)} | "
-        f"train {len(train):,} chars | val {len(val):,} | "
+        f"n-gram order {args.order} | tokenizer {tokenizer.kind} | "
+        f"vocab {tokenizer.vocab_size} | "
+        f"train {len(train):,} tokens | val {len(val):,} | "
         f"test {len(test):,} | fit {fit_elapsed:.1f}s",
         flush=True,
     )
     for name, data in (("train", train), ("val", val), ("test", test)):
         if not data:
             continue
-        bpc = model.bits_per_char(data)
+        characters = max(1, len(split_texts[name]))
+        tokens_per_char = len(data) / characters
+        bits_per_token = model.bits_per_token(data)
+        bpc = bits_per_token * tokens_per_char
         print(
-            f"{name:5s}: bpc {bpc:.4f} | ppl {2 ** bpc:8.2f} | {len(data):,} chars",
+            f"{name:5s}: bpc {bpc:.4f} | ppl {2 ** bpc:8.2f} | "
+            f"tok/char {tokens_per_char:.3f} | {len(data):,} tokens",
             flush=True,
         )
     print(f"elapsed: {time.perf_counter() - started:.1f}s", flush=True)

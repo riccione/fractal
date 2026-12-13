@@ -24,6 +24,10 @@ BATCH="16"
 BLOCK_SIZE="128"
 TEST_STORIES="500"
 EVAL_BATCHES="20"
+TOKENIZER="char"
+BPE_VOCAB_SIZE="16384"
+BPE_MIN_FREQUENCY="1"
+TARGET_BPC="0.0"
 DESTROY=0
 MAX_WAIT="${MAX_WAIT:-14400}"
 POLL="${POLL:-20}"
@@ -61,6 +65,10 @@ Options:
   --block-size N          Context length for the matrix (default: 128).
   --test-stories N        Held-out test stories for the matrix (default: 500).
   --eval-batches N        Eval batches per split for the matrix (default: 20).
+  --tokenizer char|bpe    Tokenizer for training (default: char).
+  --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
+  --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
+  --target-bpc VALUE      Stop at validation BPC <= VALUE (default: 0 = off).
   --results-dir DIR       Local result root (default: infra/results).
   --max-wait SECONDS      Maximum wait for the remote run (default: 14400).
   --poll SECONDS          Poll interval (default: 20).
@@ -86,6 +94,10 @@ while [ $# -gt 0 ]; do
     --block-size) BLOCK_SIZE="$2"; shift 2 ;;
     --test-stories) TEST_STORIES="$2"; shift 2 ;;
     --eval-batches) EVAL_BATCHES="$2"; shift 2 ;;
+    --tokenizer) TOKENIZER="$2"; shift 2 ;;
+    --bpe-vocab-size) BPE_VOCAB_SIZE="$2"; shift 2 ;;
+    --bpe-min-frequency) BPE_MIN_FREQUENCY="$2"; shift 2 ;;
+    --target-bpc) TARGET_BPC="$2"; shift 2 ;;
     --results-dir) RESULTS_ROOT="$2"; shift 2 ;;
     --max-wait) MAX_WAIT="$2"; shift 2 ;;
     --poll) POLL="$2"; shift 2 ;;
@@ -103,6 +115,11 @@ esac
 case "$EXPERIMENT" in
   all|phase1|k_sweep|data|matrix|smoke) ;;
   *) echo "invalid --experiment: $EXPERIMENT" >&2; exit 2 ;;
+esac
+
+case "$TOKENIZER" in
+  char|bpe) ;;
+  *) echo "invalid --tokenizer: $TOKENIZER" >&2; exit 2 ;;
 esac
 
 if [ ! -f "$KEY" ]; then
@@ -216,6 +233,10 @@ KEY_REMOTE=""
   printf 'BLOCK_SIZE=%q\n' "$BLOCK_SIZE"
   printf 'TEST_STORIES=%q\n' "$TEST_STORIES"
   printf 'EVAL_BATCHES=%q\n' "$EVAL_BATCHES"
+  printf 'TOKENIZER=%q\n' "$TOKENIZER"
+  printf 'BPE_VOCAB_SIZE=%q\n' "$BPE_VOCAB_SIZE"
+  printf 'BPE_MIN_FREQUENCY=%q\n' "$BPE_MIN_FREQUENCY"
+  printf 'TARGET_BPC=%q\n' "$TARGET_BPC"
 } > "$ENV_FILE"
 
 if [ -n "$CUDA_INDEX" ]; then

@@ -24,7 +24,7 @@ from typing import Any
 
 import torch
 
-from src.pipeline import ROOT, CharTokenizer, build_model
+from src.pipeline import ROOT, build_model
 from src.runtime import (
     configure_runtime,
     device_label,
@@ -32,6 +32,7 @@ from src.runtime import (
     resolve_device,
     synchronize,
 )
+from src.tokenizer import Tokenizer, load_tokenizer
 
 REPORT_SCHEMA_VERSION = 2
 
@@ -161,13 +162,13 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--threads must be non-negative (0 means auto)")
 
     payload: dict[str, Any] | None = None
-    tokenizer: CharTokenizer | None = None
+    tokenizer: Tokenizer | None = None
     if args.checkpoint is not None:
         payload = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
         arch = payload.get("arch", "gpt")
         model = build_model(arch, payload["config"])
         model.load_state_dict(payload["model_state"])
-        tokenizer = CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
+        tokenizer = load_tokenizer(payload)
     else:
         arch = args.arch
         if arch == "gpt":

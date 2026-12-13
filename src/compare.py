@@ -207,6 +207,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--block-size", type=int, default=128)
     parser.add_argument("--eval-batches", type=int, default=20)
     parser.add_argument("--test-stories", type=int, default=500)
+    parser.add_argument(
+        "--tokenizer",
+        choices=("char", "bpe"),
+        default="char",
+        help="tokenizer used for every training run",
+    )
+    parser.add_argument("--bpe-vocab-size", type=int, default=16384)
+    parser.add_argument("--bpe-min-frequency", type=int, default=1)
+    parser.add_argument(
+        "--target-bpc",
+        type=float,
+        default=0.0,
+        help="stop each run after the first validation BPC <= target; "
+        "0 disables early stopping",
+    )
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--gen-tokens", type=int, default=200)
     parser.add_argument("--bench-gen-tokens", type=int, default=100)
@@ -286,6 +301,21 @@ def aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
                 "std": statistics.pstdev(values) if len(values) > 1 else 0.0,
                 "n": len(values),
             }
+        target_times = [
+            float(run["target_time_s"])
+            for run in subset
+            if run.get("target_time_s") is not None
+        ]
+        if target_times:
+            entry["target_time_s"] = {
+                "mean": statistics.mean(target_times),
+                "std": statistics.pstdev(target_times) if len(target_times) > 1 else 0.0,
+                "n": len(target_times),
+            }
+        entry["target_reached"] = sum(
+            1 for run in subset if run.get("target_reached")
+        )
+        entry["n_runs"] = len(subset)
         summary[variant] = entry
     return summary
 
@@ -307,44 +337,79 @@ def write_markdown(
     timestamp: datetime,
     settings: dict[str, Any],
 ) -> None:
+    tokenizer = settings.get("tokenizer", "char")
+    actual_vocab = next(
+        (run.get("vocab_size") for run in runs if run.get("vocab_size")), None
+    )
+    if tokenizer == "bpe" and actual_vocab is not None:
+        bpe_note = f", BPE vocab {actual_vocab:,}"
+    elif tokenizer == "bpe":
+        bpe_note = f", BPE target vocab {settings['bpe_vocab_size']:,}"
+    else:
+        bpe_note = ""
+    target = float(settings.get("target_bpc", 0.0))
     lines = [
         "# GPT vs Fractal Synaptic Matrix",
         "",
         f"Generated: {timestamp.isoformat(timespec='seconds')}",
         "",
-        f"Same {settings['stories']:,}-story slice, char vocab, "
-        f"context {settings['block_size']}, batch {settings['batch_size']}, "
-        f"{settings['steps']:,} steps.",
+        f"Same {settings['stories']:,}-story slice, {tokenizer} tokenizer"
+        f"{bpe_note}, context {settings['block_size']}, "
+        f"batch {settings['batch_size']}, {settings['steps']:,} steps.",
         "",
-        "| variant | seeds | params | test BPC | test PPL | train tok/s | inference tok/s | decode tok/s |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    if target > 0.0:
+        lines.extend(
+            [f"Target validation BPC: {target:.4f}.", ""]
+        )
+    lines.extend(
+        [
+            "| variant | seeds | params | test BPC | test tok PPL | train tok/s | inference tok/s | decode tok/s | target time |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for variant, entry in summary.items():
         seeds = ", ".join(str(seed) for seed in entry["seeds"])
         params = entry.get("params", {}).get("mean")
         params_text = f"{params / 1e6:.3f}M" if params else "-"
+        target_text = "-"
+        if target > 0.0:
+            target_text = (
+                f"{format_cell(entry.get('target_time_s'), 1)} "
+                f"({entry.get('target_reached', 0)}/{entry.get('n_runs', 0)})"
+            )
         lines.append(
             f"| {variant} | {seeds} | {params_text} | "
             f"{format_cell(entry.get('test_bpc'))} | "
             f"{format_cell(entry.get('test_ppl'), 2)} | "
             f"{format_cell(entry.get('train_tok_s'), 0)} | "
             f"{format_cell(entry.get('inference_tok_s'), 0)} | "
-            f"{format_cell(entry.get('decode_tok_s'), 1)} |"
+            f"{format_cell(entry.get('decode_tok_s'), 1)} | "
+            f"{target_text} |"
         )
     lines.extend(
         [
             "",
             "Per-run details:",
             "",
-            "| variant | seed | train loss | val loss | test loss | test BPC | checkpoint |",
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| variant | seed | train loss | val loss | test loss | test BPC | target step | target time | checkpoint |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     for run in runs:
+        target_step = (
+            str(run["target_step"]) if run.get("target_step") is not None else "-"
+        )
+        target_time = (
+            f"{run['target_time_s']:.1f}s"
+            if run.get("target_time_s") is not None
+            else "-"
+        )
         lines.append(
             f"| {run['variant']} | {run['seed']} | "
             f"{run['train_loss']:.4f} | {run['val_loss']:.4f} | "
             f"{run['test_loss']:.4f} | {run['test_bpc']:.4f} | "
+            f"{target_step} | {target_time} | "
             f"{run['checkpoint_bytes'] / 1024:.1f} KiB |"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -357,6 +422,12 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("steps, eval interval, and batch must be positive")
     if args.threads < 0:
         raise SystemExit("--threads must be non-negative (0 means auto)")
+    if args.bpe_vocab_size < 256:
+        raise SystemExit("--bpe-vocab-size must be at least 256")
+    if args.bpe_min_frequency < 1:
+        raise SystemExit("--bpe-min-frequency must be positive")
+    if args.target_bpc < 0.0:
+        raise SystemExit("--target-bpc must be non-negative (0 disables)")
 
     args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
     args.report_dir.mkdir(parents=True, exist_ok=True)
@@ -388,6 +459,14 @@ def run(args: argparse.Namespace) -> None:
                     str(args.batch),
                     "--block-size",
                     str(args.block_size),
+                    "--tokenizer",
+                    args.tokenizer,
+                    "--bpe-vocab-size",
+                    str(args.bpe_vocab_size),
+                    "--bpe-min-frequency",
+                    str(args.bpe_min_frequency),
+                    "--target-bpc",
+                    str(args.target_bpc),
                     "--threads",
                     str(args.threads),
                     "--device",
@@ -506,6 +585,25 @@ def run(args: argparse.Namespace) -> None:
             if test_metrics is None:
                 raise RuntimeError(f"no test split in {eval_path}")
 
+            history = evaluation.get("history") or []
+            target_record = None
+            if args.target_bpc > 0.0:
+                for record in history:
+                    if record.get("val_bpc", float("inf")) <= args.target_bpc:
+                        target_record = record
+                        break
+            target_reached = target_record is not None
+            target_step = int(target_record["step"]) if target_record else None
+            target_time_s = (
+                float(target_record["elapsed_s"]) if target_record else None
+            )
+            target_tokens = (
+                target_step * args.batch * args.block_size
+                if target_step is not None
+                else None
+            )
+            tokenizer_info = evaluation.get("tokenizer") or {}
+
             runs.append(
                 {
                     "variant": variant,
@@ -515,6 +613,13 @@ def run(args: argparse.Namespace) -> None:
                     "device_name": evaluation.get("device_name"),
                     "config": evaluation["config"],
                     "params": evaluation["params"],
+                    "tokenizer": tokenizer_info.get("kind"),
+                    "vocab_size": tokenizer_info.get("vocab_size"),
+                    "target_bpc": args.target_bpc,
+                    "target_reached": target_reached,
+                    "target_step": target_step,
+                    "target_time_s": target_time_s,
+                    "target_tokens": target_tokens,
                     "checkpoint": str(checkpoint),
                     "checkpoint_bytes": evaluation["checkpoint_bytes"],
                     "train_loss": train_metrics["loss"],
@@ -533,8 +638,14 @@ def run(args: argparse.Namespace) -> None:
             )
             print(
                 f"  test BPC {test_metrics['bits_per_char']:.4f} | "
+                f"vocab {tokenizer_info.get('vocab_size', '?')} | "
                 f"train {train_bench['tok_per_s']:,.0f} tok/s | "
-                f"decode {generate_bench['tok_per_s']:,.1f} tok/s",
+                f"decode {generate_bench['tok_per_s']:,.1f} tok/s"
+                + (
+                    f" | target step {target_step} ({target_time_s:.1f}s)"
+                    if target_reached
+                    else " | target not reached"
+                ),
                 flush=True,
             )
 
@@ -559,6 +670,10 @@ def run(args: argparse.Namespace) -> None:
             "block_size": args.block_size,
             "eval_batches": args.eval_batches,
             "test_stories": args.test_stories,
+            "tokenizer": args.tokenizer,
+            "bpe_vocab_size": args.bpe_vocab_size,
+            "bpe_min_frequency": args.bpe_min_frequency,
+            "target_bpc": args.target_bpc,
             "threads": args.threads,
             "device": args.device,
         },

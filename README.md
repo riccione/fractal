@@ -1,10 +1,11 @@
 # fractal
 
-A minimal character-level GPT pipeline for a small slice of
+A minimal GPT pipeline for a small slice of
 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), with
-automatic CPU/CUDA/MPS device selection. This is a verification harness: the
-goal is to prove that data loading, tokenization, training, checkpointing, and
-sampling work end to end. It is not tuned for model quality.
+character-level or byte-level BPE tokenization and automatic CPU/CUDA/MPS device
+selection. This is a verification harness: the goal is to prove that data
+loading, tokenization, training, checkpointing, and sampling work end to end. It
+is not tuned for model quality.
 
 ## Hardware target
 
@@ -87,8 +88,68 @@ Delete `data/` to force a refetch.
 
 ## Tokenizer
 
-Character-level: a sorted `char -> int` mapping built from the selected stories.
-No BPE, no `tokenizers`, no `tiktoken`.
+Two tokenizers are available:
+
+- `--tokenizer char` (default): the historical character-level tokenizer. It
+  builds a sorted `char -> int` mapping from the selected stories. Every token
+  is one Unicode character; the 2,000-story slice gives a 79-token vocab.
+- `--tokenizer bpe`: a byte-level BPE tokenizer trained on the **training
+  stories only** with Hugging Face `tokenizers`. Use
+  `--bpe-vocab-size 8192`, `16384`, or `32768`. The requested size is a target:
+  on the 1.5M-character training split, `min_frequency=1` reaches 8,192 and
+  saturates at about **9.4k** actual tokens (about 4.2x fewer tokens than
+  characters). Requesting 16k or 32k therefore produces the same ~9.4k vocab
+  here; use a larger data slice if you need a genuinely larger vocabulary.
+  Byte-level BPE can encode any UTF-8 text, so test stories no longer need the
+  character-vocab filter.
+
+```bash
+# Char baseline
+uv run python -m src.pipeline --tokenizer char \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/char_gpt.pt
+
+# BPE, 16k vocab
+uv run python -m src.pipeline --tokenizer bpe --bpe-vocab-size 16384 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/bpe16k_gpt.pt
+```
+
+The checkpoint stores the tokenizer state, so evaluation and benchmarking use
+the exact mapping that was trained:
+
+```bash
+uv run python -m src.evaluate --checkpoint checkpoints/bpe16k_gpt.pt --test-stories 500
+```
+
+BPE reduces the number of training tokens per character by roughly 4x on this
+corpus, but token-level loss is no longer comparable to character-level loss.
+`--block-size` is still measured in tokens, so a 128-token window covers more
+characters under BPE. Evaluation reports **bits per character**:
+
+```text
+bits_per_char = bits_per_token * tokens_per_char
+```
+
+The training log prints `val_bpc` every evaluation. `--target-bpc` stops a run
+after the first evaluation whose validation BPC is at or below the target:
+
+```bash
+uv run python -m src.pipeline --tokenizer bpe --bpe-vocab-size 16384 \
+  --stories 2000 --steps 4000 --eval-every 250 --batch 16 \
+  --target-bpc 1.8 --out checkpoints/bpe16k_target.pt
+```
+
+`src.compare` accepts the same options and records the step, wall-clock time,
+and token count at which each seed reaches the target:
+
+```bash
+uv run python -m src.compare \
+  --tokenizer bpe --bpe-vocab-size 16384 \
+  --target-bpc 1.8 \
+  --variants gpt-sdpa fsm-la-chunk lru \
+  --seeds 1337 1338 1339
+```
 
 ## Model
 
@@ -101,9 +162,11 @@ A small decoder-only transformer:
 - weight-tied output head
 - 4 layers, 4 heads, 64-dim, context window 128, dropout 0
 
-With the 79-character vocab from the 2000-story slice this is **0.213M
-parameters**. The architecture is overridable with `--n-layer`, `--n-head`,
-`--n-embd`, and `--block-size`.
+With the default 79-character vocab from the 2000-story slice this is
+**0.213M parameters**. With BPE the embedding and output head scale with the
+BPE vocab size, so parameter counts are not comparable across tokenizers without
+reading the reported value. The architecture is overridable with `--n-layer`,
+`--n-head`, `--n-embd`, and `--block-size`.
 
 ### Parameter-count note
 
@@ -164,9 +227,9 @@ uv run python -m src.evaluate \
   --test-stories 500
 ```
 
-It prints loss, perplexity, and bits-per-character for each split, generates
-three samples, and writes `reports/eval_YYYYmmdd-HHMMSS.json`. With the default
-2000-story split, batch 16, 20 eval batches, and seed 1337, the train/val
+It prints loss, token-level perplexity, and bits-per-character for each split,
+generates three samples, and writes `reports/eval_YYYYmmdd-HHMMSS.json`. With the
+default 2000-story split, batch 16, 20 eval batches, and seed 1337, the train/val
 numbers should match the logged final metrics exactly; the report includes the
 delta.
 
@@ -548,6 +611,10 @@ There is intentionally no resume-from-checkpoint path.
 Report the observed value and stop if any check fails. Do not tune
 hyperparameters to force a pass.
 
+These gates are calibrated for the character-level tokenizer. BPE runs have a
+different token-level loss and perplexity; compare them by bits per character
+and time to a target BPC instead of these loss thresholds.
+
 ## Project layout
 
 ```text
@@ -565,6 +632,7 @@ src/diffusion.py  masked discrete diffusion
 src/compress.py   non-neural n-gram baseline
 src/probes.py     copy/induction/bracket/entity probes
 src/nn_utils.py   shared SDPA transformer pieces
+src/tokenizer.py  character-level and byte-level BPE tokenizers
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks
@@ -577,7 +645,8 @@ reports/          timestamped benchmark, evaluation, and comparison JSON
 
 ## Intentional omissions
 
-No resume logic, BPE, quantization, LoRA, AMP, `torch.compile`, W&B, tests, CI,
-Docker, or multiple model sizes. One small config, FP32 on CPU, CUDA, and MPS.
-The radical architectures are intentionally minimal reference implementations,
-not optimized kernels.
+No resume logic, quantization, LoRA, AMP, `torch.compile`, W&B, CI, Docker, or
+multiple model sizes. One small config, FP32 on CPU, CUDA, and MPS. The radical
+architectures are intentionally minimal reference implementations, not optimized
+kernels. BPE is available through the optional `tokenizers` dependency; the
+default remains character-level.

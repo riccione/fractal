@@ -20,7 +20,7 @@ uv pip install \
   --python "$REPO_ROOT/.venv-gpu/bin/python" \
   --index-url "$CUDA_INDEX" \
   --extra-index-url https://pypi.org/simple \
-  torch numpy
+  torch numpy tokenizers
 
 cd "$REPO_ROOT"
 "$REPO_ROOT/.venv-gpu/bin/python" - <<'PY'
