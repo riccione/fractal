@@ -209,12 +209,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--test-stories", type=int, default=500)
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "bpe"),
+        choices=("char", "unicode", "bpe"),
         default="char",
         help="tokenizer used for every training run",
     )
     parser.add_argument("--bpe-vocab-size", type=int, default=16384)
     parser.add_argument("--bpe-min-frequency", type=int, default=1)
+    parser.add_argument(
+        "--data-unit",
+        choices=("tokens", "bags"),
+        default="tokens",
+        help="tokens for ordinary next-token training; bags for TST",
+    )
+    parser.add_argument("--bag-size", type=int, default=4)
+    parser.add_argument("--bag-ratio", type=float, default=0.3)
+    parser.add_argument(
+        "--bag-weight", choices=("uniform", "power"), default="uniform"
+    )
     parser.add_argument(
         "--target-bpc",
         type=float,
@@ -348,13 +359,18 @@ def write_markdown(
     else:
         bpe_note = ""
     target = float(settings.get("target_bpc", 0.0))
+    data_note = (
+        f", bags s={settings['bag_size']} r={settings['bag_ratio']}"
+        if settings.get("data_unit", "tokens") == "bags"
+        else ""
+    )
     lines = [
         "# GPT vs Fractal Synaptic Matrix",
         "",
         f"Generated: {timestamp.isoformat(timespec='seconds')}",
         "",
         f"Same {settings['stories']:,}-story slice, {tokenizer} tokenizer"
-        f"{bpe_note}, context {settings['block_size']}, "
+        f"{bpe_note}{data_note}, context {settings['block_size']}, "
         f"batch {settings['batch_size']}, {settings['steps']:,} steps.",
         "",
     ]
@@ -392,8 +408,8 @@ def write_markdown(
             "",
             "Per-run details:",
             "",
-            "| variant | seed | train loss | val loss | test loss | test BPC | target step | target time | checkpoint |",
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| variant | seed | train loss | val loss | test loss | test BPC | target step | target time | target text tokens | checkpoint |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     for run in runs:
@@ -405,11 +421,16 @@ def write_markdown(
             if run.get("target_time_s") is not None
             else "-"
         )
+        target_text_tokens = (
+            f"{run['target_text_tokens']:,}"
+            if run.get("target_text_tokens") is not None
+            else "-"
+        )
         lines.append(
             f"| {run['variant']} | {run['seed']} | "
             f"{run['train_loss']:.4f} | {run['val_loss']:.4f} | "
             f"{run['test_loss']:.4f} | {run['test_bpc']:.4f} | "
-            f"{target_step} | {target_time} | "
+            f"{target_step} | {target_time} | {target_text_tokens} | "
             f"{run['checkpoint_bytes'] / 1024:.1f} KiB |"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -428,6 +449,30 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--bpe-min-frequency must be positive")
     if args.target_bpc < 0.0:
         raise SystemExit("--target-bpc must be non-negative (0 disables)")
+    if args.bag_size < 1:
+        raise SystemExit("--bag-size must be positive")
+    if not 0.0 <= args.bag_ratio <= 1.0:
+        raise SystemExit("--bag-ratio must be between 0 and 1")
+    if args.data_unit == "bags" and args.bag_ratio > 0.0:
+        supported = {
+            "gpt",
+            "fsm-la",
+            "gpt-hybrid",
+            "lru",
+            "gla",
+            "recursive",
+            "fractal",
+            "nca",
+        }
+        unsupported = [
+            variant
+            for variant in args.variants
+            if VARIANTS[variant]["arch"] not in supported
+        ]
+        if unsupported:
+            raise SystemExit(
+                f"--data-unit bags is not supported for: {', '.join(unsupported)}"
+            )
 
     args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
     args.report_dir.mkdir(parents=True, exist_ok=True)
@@ -467,6 +512,14 @@ def run(args: argparse.Namespace) -> None:
                     str(args.bpe_min_frequency),
                     "--target-bpc",
                     str(args.target_bpc),
+                    "--data-unit",
+                    args.data_unit,
+                    "--bag-size",
+                    str(args.bag_size),
+                    "--bag-ratio",
+                    str(args.bag_ratio),
+                    "--bag-weight",
+                    args.bag_weight,
                     "--threads",
                     str(args.threads),
                     "--device",
@@ -589,6 +642,8 @@ def run(args: argparse.Namespace) -> None:
             target_record = None
             if args.target_bpc > 0.0:
                 for record in history:
+                    if record.get("phase", "tokens") != "tokens":
+                        continue
                     if record.get("val_bpc", float("inf")) <= args.target_bpc:
                         target_record = record
                         break
@@ -600,6 +655,11 @@ def run(args: argparse.Namespace) -> None:
             target_tokens = (
                 target_step * args.batch * args.block_size
                 if target_step is not None
+                else None
+            )
+            target_text_tokens = (
+                int(target_record.get("text_tokens_seen", 0))
+                if target_record
                 else None
             )
             tokenizer_info = evaluation.get("tokenizer") or {}
@@ -620,6 +680,11 @@ def run(args: argparse.Namespace) -> None:
                     "target_step": target_step,
                     "target_time_s": target_time_s,
                     "target_tokens": target_tokens,
+                    "target_text_tokens": target_text_tokens,
+                    "data_unit": args.data_unit,
+                    "bag_size": args.bag_size,
+                    "bag_ratio": args.bag_ratio,
+                    "bag_weight": args.bag_weight,
                     "checkpoint": str(checkpoint),
                     "checkpoint_bytes": evaluation["checkpoint_bytes"],
                     "train_loss": train_metrics["loss"],
@@ -673,6 +738,10 @@ def run(args: argparse.Namespace) -> None:
             "tokenizer": args.tokenizer,
             "bpe_vocab_size": args.bpe_vocab_size,
             "bpe_min_frequency": args.bpe_min_frequency,
+            "data_unit": args.data_unit,
+            "bag_size": args.bag_size,
+            "bag_ratio": args.bag_ratio,
+            "bag_weight": args.bag_weight,
             "target_bpc": args.target_bpc,
             "threads": args.threads,
             "device": args.device,

@@ -171,6 +171,12 @@ def run(args: argparse.Namespace) -> None:
         f"device {device_label(device)}",
         flush=True,
     )
+    if payload.get("data_unit") == "bags" and payload.get("phase") == "bags":
+        print(
+            "warning: this checkpoint ended in the superposition phase; "
+            "token BPC is a diagnostic, not a recovered next-token result",
+            flush=True,
+        )
 
     splits: dict[str, dict[str, float | int]] = {}
     logged_final: dict[str, float] | None = None
@@ -326,6 +332,13 @@ def run(args: argparse.Namespace) -> None:
                 "tokens_seen",
                 "tokens_per_char",
                 "tokenizer",
+                "data_unit",
+                "bag_size",
+                "bag_ratio",
+                "bag_weight",
+                "tst_steps",
+                "phase",
+                "text_tokens_seen",
             )
             if key in payload
         },
