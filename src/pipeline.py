@@ -29,6 +29,7 @@ from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 from src.fractal import FractalConfig, FractalHierarchy
 from src.nca import NCA, NCAConfig
+from src.patch_model import BytePatchLM, PatchConfig
 from src.recursive import RecursiveConfig, RecursiveGPT
 from src.runtime import (
     configure_runtime,
@@ -38,6 +39,7 @@ from src.runtime import (
 )
 from src.ssm import SSM, SSMConfig
 from src.tokenizer import (
+    ByteTokenizer,
     CharTokenizer,
     Tokenizer,
     tokenizer_payload,
@@ -259,6 +261,8 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         return VSA(VSAConfig(**config))
     if arch == "nca":
         return NCA(NCAConfig(**config))
+    if arch == "byte-patch":
+        return BytePatchLM(PatchConfig(**config))
     if arch == "mdlm":
         return MaskedDiffusionLM(DiffusionConfig(**config))
     raise ValueError(f"unknown architecture: {arch}")
@@ -455,16 +459,17 @@ def build_parser() -> argparse.ArgumentParser:
             "vsa",
             "nca",
             "mdlm",
+            "byte-patch",
         ),
         default="gpt",
         help="model architecture; gpt is the baseline",
     )
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "unicode", "bpe"),
+        choices=("char", "unicode", "bpe", "byte"),
         default="char",
-        help="char/unicode keeps the character-level mapping; "
-        "bpe trains a byte-level BPE on the training stories",
+        help="char/unicode is character-level; bpe is byte-level BPE; "
+        "byte is raw UTF-8 bytes",
     )
     parser.add_argument(
         "--bpe-vocab-size",
@@ -477,6 +482,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=1,
         help="minimum merge frequency when --tokenizer bpe",
+    )
+    parser.add_argument(
+        "--patch-size",
+        type=int,
+        default=4,
+        help="bytes per fixed patch for byte-patch",
     )
     parser.add_argument(
         "--target-bpc",
@@ -622,8 +633,23 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--target-bpc must be non-negative (0 disables)")
     if args.bag_size < 1:
         raise SystemExit("--bag-size must be positive")
+    if args.patch_size < 1:
+        raise SystemExit("--patch-size must be positive")
     if not 0.0 <= args.bag_ratio <= 1.0:
         raise SystemExit("--bag-ratio must be between 0 and 1")
+    if args.arch == "byte-patch":
+        if args.tokenizer != "byte":
+            raise SystemExit("--arch byte-patch requires --tokenizer byte")
+        if args.data_unit != "tokens":
+            raise SystemExit("--arch byte-patch does not support --data-unit bags")
+        if args.block_size % args.patch_size != 0:
+            raise SystemExit(
+                "--block-size must be divisible by --patch-size for byte-patch"
+            )
+        if args.block_size // args.patch_size < 2:
+            raise SystemExit(
+                "--block-size must contain at least two byte patches"
+            )
     if args.data_unit == "bags" and args.bag_ratio > 0.0:
         supported = {
             "gpt",
@@ -663,6 +689,8 @@ def run(args: argparse.Namespace) -> None:
             min_frequency=args.bpe_min_frequency,
             cache_dir=DATA_DIR / "tokenizers",
         )
+    elif args.tokenizer == "byte":
+        tokenizer = ByteTokenizer()
     else:
         tokenizer = CharTokenizer.from_text(join_stories(stories))
     train_text = join_stories(train_stories)
@@ -788,6 +816,16 @@ def run(args: argparse.Namespace) -> None:
             kernel_size=args.nca_kernel,
         )
         model = NCA(config)
+    elif args.arch == "byte-patch":
+        config = PatchConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            patch_size=args.patch_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+        )
+        model = BytePatchLM(config)
     elif args.arch == "mdlm":
         config = DiffusionConfig(
             vocab_size=tokenizer.vocab_size,
@@ -895,6 +933,11 @@ def run(args: argparse.Namespace) -> None:
     bag_generator = torch.Generator().manual_seed(args.seed)
     text_tokens_seen = 0
     model_tokens_seen = 0
+    model_tokens_per_step = (
+        args.batch * (config.block_size // args.patch_size)
+        if args.arch == "byte-patch"
+        else args.batch * config.block_size
+    )
 
     history: list[dict[str, Any]] = []
     target_reached = False
@@ -1043,7 +1086,7 @@ def run(args: argparse.Namespace) -> None:
             if loss is None:
                 raise RuntimeError("model returned no loss")
             text_tokens_seen += args.batch * config.block_size
-            model_tokens_seen += args.batch * config.block_size
+            model_tokens_seen += model_tokens_per_step
         if not torch.isfinite(loss):
             raise RuntimeError(f"non-finite loss at step {step}: {loss.item()}")
 
@@ -1122,7 +1165,7 @@ def run(args: argparse.Namespace) -> None:
         print(f"  target_time_s: {target_time_s:.1f}", flush=True)
         print(
             f"  target_model_tokens: "
-            f"{target_step * args.batch * config.block_size:,}",
+            f"{target_record['model_tokens_seen']:,}",
             flush=True,
         )
         print(
