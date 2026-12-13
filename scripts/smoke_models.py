@@ -115,6 +115,14 @@ def configs() -> dict[str, dict[str, Any]]:
             "n_head": 4,
             "n_embd": 16,
         },
+        "mor": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 1,
+            "n_head": 4,
+            "n_embd": 16,
+            "n_recursions": 2,
+        },
     }
 
 
