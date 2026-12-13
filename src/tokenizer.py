@@ -56,7 +56,6 @@ class CharTokenizer:
 
 class BPETokenizer:
     """Byte-level BPE wrapper around Hugging Face ``tokenizers``."""
-
     kind = "bpe"
 
     def __init__(self, tokenizer: Any) -> None:
@@ -134,7 +133,31 @@ class BPETokenizer:
         return cls(Tokenizer.from_str(payload))
 
 
-Tokenizer = CharTokenizer | BPETokenizer
+@dataclass(frozen=True, slots=True)
+class ByteTokenizer:
+    """One token per UTF-8 byte, with no learned vocabulary."""
+
+    kind: str = "byte"
+
+    @property
+    def vocab_size(self) -> int:
+        return 256
+
+    def encode(self, text: str) -> torch.Tensor:
+        return torch.tensor(list(text.encode("utf-8")), dtype=torch.long)
+
+    def decode(self, ids: Sequence[int]) -> str:
+        return bytes(int(index) for index in ids).decode("utf-8", errors="replace")
+
+    def state_dict(self) -> TokenizerState:
+        return {"kind": self.kind}
+
+    @classmethod
+    def from_state(cls, state: TokenizerState) -> ByteTokenizer:
+        return cls()
+
+
+Tokenizer = CharTokenizer | BPETokenizer | ByteTokenizer
 
 
 def build_tokenizer(
@@ -145,6 +168,8 @@ def build_tokenizer(
 ) -> Tokenizer:
     if kind in ("char", "unicode"):
         return CharTokenizer.from_text(text)
+    if kind == "byte":
+        return ByteTokenizer()
     if kind == "bpe":
         return BPETokenizer.train(
             text, vocab_size=vocab_size, min_frequency=min_frequency
@@ -170,6 +195,8 @@ def load_tokenizer(payload: dict[str, Any]) -> Tokenizer:
         kind = state.get("kind", payload.get("tokenizer_kind", "char"))
         if kind == "bpe":
             return BPETokenizer.from_state(state)
+        if kind == "byte":
+            return ByteTokenizer.from_state(state)
         return CharTokenizer.from_state(state)
     if "stoi" in payload and "itos" in payload:
         return CharTokenizer(stoi=payload["stoi"], itos=payload["itos"])
