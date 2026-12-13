@@ -12,10 +12,13 @@ get subtly wrong:
 from __future__ import annotations
 
 import torch
+import torch.nn.functional as F
 
+from src.bags import bag_logits, bag_mce_loss, make_bag_batch
 from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fractal import FractalConfig, FractalHierarchy
 from src.nca import NCA, NCAConfig
+from src.pipeline import Config, GPT
 from src.ssm import SSM, SSMConfig
 from src.tokenizer import BPETokenizer
 from src.vsa import VSA, VSAConfig
@@ -122,9 +125,58 @@ def check_bpe_tokenizer() -> None:
     )
 
 
+def check_bags() -> None:
+    data = torch.arange(1000) % 20
+    batch = make_bag_batch(
+        data,
+        batch_size=2,
+        positions=8,
+        bag_size=4,
+        generator=torch.Generator().manual_seed(0),
+    )
+    assert batch.inputs.shape == (2, 8, 4)
+    assert batch.targets.shape == (2, 8, 4)
+    logits = torch.randn(2, 8, 20)
+    mce = bag_mce_loss(logits, batch.targets)
+    dense_q = torch.zeros_like(logits)
+    mass = 1.0 / batch.targets.shape[-1]
+    for index in range(batch.targets.shape[-1]):
+        dense_q.scatter_add_(
+            2,
+            batch.targets[:, :, index].unsqueeze(-1),
+            torch.full_like(
+                batch.targets[:, :, index].unsqueeze(-1),
+                mass,
+                dtype=logits.dtype,
+            ),
+        )
+    dense = -(dense_q * F.log_softmax(logits, dim=-1)).sum(dim=-1).mean()
+    assert torch.allclose(mce, dense, atol=1e-6), (mce, dense)
+
+    model = GPT(
+        Config(
+            vocab_size=20,
+            block_size=8,
+            n_layer=1,
+            n_head=4,
+            n_embd=16,
+        )
+    )
+    output = bag_logits(model, batch.inputs)
+    loss = bag_mce_loss(output, batch.targets)
+    loss.backward()
+    assert output.shape == (2, 8, 20)
+    assert any(parameter.grad is not None for parameter in model.parameters())
+    print(
+        f"PASS bags       batch={tuple(batch.inputs.shape)} "
+        f"mce={float(mce.detach()):.4f} loss={float(loss.detach()):.4f}"
+    )
+
+
 def main() -> int:
     torch.manual_seed(1337)
     check_bpe_tokenizer()
+    check_bags()
     check_ssm("lru")
     check_ssm("gla")
     check_vsa()
