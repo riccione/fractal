@@ -39,18 +39,28 @@ fi
 : "${BPE_VOCAB_SIZE:=16384}"
 : "${BPE_MIN_FREQUENCY:=1}"
 : "${TARGET_BPC:=0.0}"
+: "${DATA_UNIT:=tokens}"
+: "${BAG_SIZE:=4}"
+: "${BAG_RATIO:=0.3}"
+: "${BAG_WEIGHT:=uniform}"
 
-TOKENIZER_ARGS=()
+TOKENIZER_ARGS=(--tokenizer "$TOKENIZER")
 if [ "$TOKENIZER" = "bpe" ]; then
-  TOKENIZER_ARGS=(
-    --tokenizer bpe
+  TOKENIZER_ARGS+=(
     --bpe-vocab-size "$BPE_VOCAB_SIZE"
     --bpe-min-frequency "$BPE_MIN_FREQUENCY"
   )
-elif [ "$TOKENIZER" != "char" ]; then
+elif [ "$TOKENIZER" != "char" ] && [ "$TOKENIZER" != "unicode" ]; then
   echo "unknown TOKENIZER: $TOKENIZER" >&2
   exit 2
 fi
+
+DATA_ARGS=(
+  --data-unit "$DATA_UNIT"
+  --bag-size "$BAG_SIZE"
+  --bag-ratio "$BAG_RATIO"
+  --bag-weight "$BAG_WEIGHT"
+)
 
 if [ -f "${GIT_NETRC:-}" ]; then
   cp "$GIT_NETRC" "$HOME/.netrc"
@@ -108,7 +118,7 @@ run_pipeline() {
   local seed=$2
   shift 2
   "$PYTHON" -m src.pipeline \
-    "$@" "${TOKENIZER_ARGS[@]}" --target-bpc "$TARGET_BPC" \
+    "$@" "${TOKENIZER_ARGS[@]}" "${DATA_ARGS[@]}" --target-bpc "$TARGET_BPC" \
     --device auto --threads "$THREADS" --seed "$seed" \
     --out "$OUT/checkpoints/$name.pt" \
     2>&1 | tee "$OUT/logs/$name.log"
@@ -258,6 +268,7 @@ fsm-r lru gla mdlm recursive fractal vsa nca}"
     --eval-batches "$eval_batches" \
     --test-stories "$test_stories" \
     "${TOKENIZER_ARGS[@]}" \
+    "${DATA_ARGS[@]}" \
     --target-bpc "$TARGET_BPC" \
     --device auto \
     --threads "$THREADS" \
@@ -327,6 +338,10 @@ esac
   echo "bpe_vocab_size=$BPE_VOCAB_SIZE"
   echo "bpe_min_frequency=$BPE_MIN_FREQUENCY"
   echo "target_bpc=$TARGET_BPC"
+  echo "data_unit=$DATA_UNIT"
+  echo "bag_size=$BAG_SIZE"
+  echo "bag_ratio=$BAG_RATIO"
+  echo "bag_weight=$BAG_WEIGHT"
 } > "$OUT/manifest.txt"
 
 echo "experiment complete: $EXPERIMENT"

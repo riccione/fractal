@@ -86,13 +86,14 @@ The 2000-story slice used by the real run is about 3.14M cached characters,
 split 90/10 by story into 1.53M train characters and 165k validation characters.
 Delete `data/` to force a refetch.
 
-## Tokenizer
+## Tokenizer and data unit
 
-Two tokenizers are available:
+Two tokenizers and two data units are available:
 
-- `--tokenizer char` (default): the historical character-level tokenizer. It
-  builds a sorted `char -> int` mapping from the selected stories. Every token
-  is one Unicode character; the 2,000-story slice gives a 79-token vocab.
+- `--tokenizer char` or `--tokenizer unicode` (default): the historical
+  character-level tokenizer. It builds a sorted `char -> int` mapping from the
+  selected stories. Every token is one Unicode code point; the 2,000-story slice
+  gives a 79-token vocab.
 - `--tokenizer bpe`: a byte-level BPE tokenizer trained on the **training
   stories only** with Hugging Face `tokenizers`. Use
   `--bpe-vocab-size 8192`, `16384`, or `32768`. The requested size is a target:
@@ -102,6 +103,10 @@ Two tokenizers are available:
   here; use a larger data slice if you need a genuinely larger vocabulary.
   Byte-level BPE can encode any UTF-8 text, so test stories no longer need the
   character-vocab filter.
+
+`--data-unit tokens` (default) is ordinary next-token prediction.
+`--data-unit bags` trains on bags of contiguous base tokens with Token
+Superposition Training, then recovers with standard next-token training.
 
 ```bash
 # Char baseline
@@ -150,6 +155,64 @@ uv run python -m src.compare \
   --variants gpt-sdpa fsm-la-chunk lru \
   --seeds 1337 1338 1339
 ```
+
+### Bags and Token Superposition Training
+
+`--data-unit bags` implements the two-phase TST recipe from Nous Research:
+
+1. **Superposition phase.** Split the base tokens into non-overlapping bags of
+   `--bag-size` tokens. Each input position is the mean of its bag's token
+   embeddings; the target is the next bag. The multi-hot objective is evaluated
+   as the mean cross-entropy over the tokens in the target bag.
+2. **Recovery phase.** Train normally on next-token prediction for the remaining
+   steps. The final checkpoint is a standard next-token model.
+
+```bash
+# Unicode bags: 30% of steps in superposition, bag size 4
+uv run python -m src.pipeline --tokenizer unicode \
+  --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/unicode_bags.pt
+
+# BPE bags
+uv run python -m src.pipeline --tokenizer bpe --bpe-vocab-size 8192 \
+  --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/bpe_bags.pt
+```
+
+Bagging is supported for `gpt`, `fsm-la`, `gpt-hybrid`, `lru`, `gla`,
+`recursive`, `fractal`, and `nca`. It is rejected for `fsm-r`, `vsa`, and
+`mdlm`, which are not plain autoregressive token-embedding models.
+`--bag-weight uniform` is the default; `--bag-weight power` uses the paper's
+`1/i` weighting inside each target bag. A `--bag-ratio` of `1.0` leaves no
+recovery phase, so the checkpoint is not a usable next-token model.
+
+During the bag phase the log prints `bag_train` and `bag_val` MCE losses.
+Token-level `val_bpc` is only a diagnostic until recovery; `--target-bpc` is
+checked only after the recovery phase starts. `compare.py` records the target
+step, wall-clock time, and text tokens consumed. For bag runs, the `train tok/s`
+column remains a standard token-mode benchmark of the recovered model; the
+target time is the actual two-phase training time.
+
+```bash
+uv run python -m src.compare \
+  --tokenizer unicode --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --target-bpc 1.8 \
+  --variants gpt-sdpa fsm-la-chunk lru \
+  --seeds 1337 1338 1339
+```
+
+TST is unproven at 0.2M scale. The design notes, implementation phases, and
+risk list are in [`docs/token-superposition-plan.md`](docs/token-superposition-plan.md).
+
+A planned `--data-unit bags` mode will combine contiguous base tokens into
+non-overlapping bags, train with the mean-CE/multi-hot superposition objective,
+and then recover with standard next-token training. The design, implementation
+phases, metrics, and experiment matrix are in
+[`docs/token-superposition-plan.md`](docs/token-superposition-plan.md). The
+faithful version bags Unicode or BPE tokens; a literal whitespace-word
+tokenizer is listed as an optional follow-up.
 
 ## Model
 
@@ -633,6 +696,7 @@ src/compress.py   non-neural n-gram baseline
 src/probes.py     copy/induction/bracket/entity probes
 src/nn_utils.py   shared SDPA transformer pieces
 src/tokenizer.py  character-level and byte-level BPE tokenizers
+src/bags.py       bag batches and TST multi-hot/mean-CE loss
 src/runtime.py    automatic CUDA/MPS/CPU selection
 src/evaluate.py   checkpoint evaluation, test split, samples
 src/bench.py      train/inference/generate throughput benchmarks

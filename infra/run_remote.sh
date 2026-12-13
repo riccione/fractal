@@ -28,6 +28,10 @@ TOKENIZER="char"
 BPE_VOCAB_SIZE="16384"
 BPE_MIN_FREQUENCY="1"
 TARGET_BPC="0.0"
+DATA_UNIT="tokens"
+BAG_SIZE="4"
+BAG_RATIO="0.3"
+BAG_WEIGHT="uniform"
 DESTROY=0
 MAX_WAIT="${MAX_WAIT:-14400}"
 POLL="${POLL:-20}"
@@ -65,10 +69,14 @@ Options:
   --block-size N          Context length for the matrix (default: 128).
   --test-stories N        Held-out test stories for the matrix (default: 500).
   --eval-batches N        Eval batches per split for the matrix (default: 20).
-  --tokenizer char|bpe    Tokenizer for training (default: char).
+  --tokenizer char|unicode|bpe  Tokenizer for training (default: char).
   --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
   --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
   --target-bpc VALUE      Stop at validation BPC <= VALUE (default: 0 = off).
+  --data-unit tokens|bags Data unit (default: tokens).
+  --bag-size N            Tokens per bag for TST (default: 4).
+  --bag-ratio R           Superposition fraction (default: 0.3).
+  --bag-weight NAME       uniform or power (default: uniform).
   --results-dir DIR       Local result root (default: infra/results).
   --max-wait SECONDS      Maximum wait for the remote run (default: 14400).
   --poll SECONDS          Poll interval (default: 20).
@@ -98,6 +106,10 @@ while [ $# -gt 0 ]; do
     --bpe-vocab-size) BPE_VOCAB_SIZE="$2"; shift 2 ;;
     --bpe-min-frequency) BPE_MIN_FREQUENCY="$2"; shift 2 ;;
     --target-bpc) TARGET_BPC="$2"; shift 2 ;;
+    --data-unit) DATA_UNIT="$2"; shift 2 ;;
+    --bag-size) BAG_SIZE="$2"; shift 2 ;;
+    --bag-ratio) BAG_RATIO="$2"; shift 2 ;;
+    --bag-weight) BAG_WEIGHT="$2"; shift 2 ;;
     --results-dir) RESULTS_ROOT="$2"; shift 2 ;;
     --max-wait) MAX_WAIT="$2"; shift 2 ;;
     --poll) POLL="$2"; shift 2 ;;
@@ -118,8 +130,18 @@ case "$EXPERIMENT" in
 esac
 
 case "$TOKENIZER" in
-  char|bpe) ;;
+  char|unicode|bpe) ;;
   *) echo "invalid --tokenizer: $TOKENIZER" >&2; exit 2 ;;
+esac
+
+case "$DATA_UNIT" in
+  tokens|bags) ;;
+  *) echo "invalid --data-unit: $DATA_UNIT" >&2; exit 2 ;;
+esac
+
+case "$BAG_WEIGHT" in
+  uniform|power) ;;
+  *) echo "invalid --bag-weight: $BAG_WEIGHT" >&2; exit 2 ;;
 esac
 
 if [ ! -f "$KEY" ]; then
@@ -237,6 +259,10 @@ KEY_REMOTE=""
   printf 'BPE_VOCAB_SIZE=%q\n' "$BPE_VOCAB_SIZE"
   printf 'BPE_MIN_FREQUENCY=%q\n' "$BPE_MIN_FREQUENCY"
   printf 'TARGET_BPC=%q\n' "$TARGET_BPC"
+  printf 'DATA_UNIT=%q\n' "$DATA_UNIT"
+  printf 'BAG_SIZE=%q\n' "$BAG_SIZE"
+  printf 'BAG_RATIO=%q\n' "$BAG_RATIO"
+  printf 'BAG_WEIGHT=%q\n' "$BAG_WEIGHT"
 } > "$ENV_FILE"
 
 if [ -n "$CUDA_INDEX" ]; then

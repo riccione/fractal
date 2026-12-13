@@ -44,6 +44,13 @@ from src.tokenizer import (
     train_bpe_cached,
 )
 from src.vsa import VSA, VSAConfig
+from src.bags import (
+    bag_logits,
+    bag_mce_loss,
+    estimate_bag_loss,
+    make_bag_batch,
+    make_bag_eval_batches,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -193,18 +200,30 @@ class GPT(nn.Module):
     def describe(self) -> str:
         return f"{self.cfg.n_layer}L/{self.cfg.n_head}H/{self.cfg.n_embd}d"
 
-    def forward(
-        self, idx: torch.Tensor, targets: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+    def embed_tokens(self, idx: torch.Tensor) -> torch.Tensor:
         _, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
         positions = torch.arange(steps, device=idx.device)
-        x = self.dropout(self.wte(idx) + self.wpe(positions))
+        return self.dropout(self.wte(idx) + self.wpe(positions))
+
+    def embed_bags(self, bags: torch.Tensor) -> torch.Tensor:
+        _, positions, _ = bags.shape
+        if positions > self.cfg.block_size:
+            raise ValueError("bag sequence is longer than block_size")
+        x = self.wte(bags).mean(dim=2)
+        x = x + self.wpe(torch.arange(positions, device=bags.device))
+        return self.dropout(x)
+
+    def forward_embeddings(self, x: torch.Tensor) -> torch.Tensor:
         for block in self.blocks:
             x = block(x)
-        x = self.ln_f(x)
-        logits = self.lm_head(x)
+        return self.lm_head(self.ln_f(x))
+
+    def forward(
+        self, idx: torch.Tensor, targets: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        logits = self.forward_embeddings(self.embed_tokens(idx))
         loss = None
         if targets is not None:
             loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
@@ -376,7 +395,7 @@ def save_checkpoint(
     model: nn.Module,
     tokenizer: Tokenizer,
     step: int,
-    history: list[dict[str, float]],
+    history: list[dict[str, Any]],
     extra: dict[str, Any] | None = None,
 ) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -442,9 +461,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "bpe"),
+        choices=("char", "unicode", "bpe"),
         default="char",
-        help="char keeps the historical character-level mapping; "
+        help="char/unicode keeps the character-level mapping; "
         "bpe trains a byte-level BPE on the training stories",
     )
     parser.add_argument(
@@ -465,6 +484,31 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.0,
         help="stop after the first eval whose validation BPC is <= this value; "
         "0 disables early stopping",
+    )
+    parser.add_argument(
+        "--data-unit",
+        choices=("tokens", "bags"),
+        default="tokens",
+        help="tokens uses ordinary next-token prediction; bags uses "
+        "Token Superposition Training followed by token recovery",
+    )
+    parser.add_argument(
+        "--bag-size",
+        type=int,
+        default=4,
+        help="number of contiguous base tokens per bag",
+    )
+    parser.add_argument(
+        "--bag-ratio",
+        type=float,
+        default=0.3,
+        help="fraction of steps spent in the bag/superposition phase",
+    )
+    parser.add_argument(
+        "--bag-weight",
+        choices=("uniform", "power"),
+        default="uniform",
+        help="target weighting within a bag",
     )
     parser.add_argument(
         "--gpt-attn",
@@ -576,6 +620,33 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--bpe-min-frequency must be positive")
     if args.target_bpc < 0.0:
         raise SystemExit("--target-bpc must be non-negative (0 disables)")
+    if args.bag_size < 1:
+        raise SystemExit("--bag-size must be positive")
+    if not 0.0 <= args.bag_ratio <= 1.0:
+        raise SystemExit("--bag-ratio must be between 0 and 1")
+    if args.data_unit == "bags" and args.bag_ratio > 0.0:
+        supported = {
+            "gpt",
+            "fsm-la",
+            "gpt-hybrid",
+            "lru",
+            "gla",
+            "recursive",
+            "fractal",
+            "nca",
+        }
+        if args.arch not in supported:
+            raise SystemExit(
+                f"--data-unit bags is not supported for {args.arch}; "
+                f"choose one of {sorted(supported)}"
+            )
+
+    tst_steps = (
+        int(round(args.steps * args.bag_ratio))
+        if args.data_unit == "bags"
+        else 0
+    )
+    no_recovery = tst_steps >= args.steps
 
     started = time.perf_counter()
     device = resolve_arch_device(resolve_device(args.device), args.arch)
@@ -757,6 +828,14 @@ def run(args: argparse.Namespace) -> None:
         f"{description} | ctx {config.block_size}",
         flush=True,
     )
+    if args.data_unit == "bags" and tst_steps > 0:
+        print(
+            f"bags: size {args.bag_size} | superposition {tst_steps} steps | "
+            f"recovery {args.steps - tst_steps} steps | "
+            f"weight {args.bag_weight} | "
+            f"text window {(config.block_size + 1) * args.bag_size} tokens",
+            flush=True,
+        )
 
     trainable_parameters = [
         parameter for parameter in model.parameters() if parameter.requires_grad
@@ -783,8 +862,41 @@ def run(args: argparse.Namespace) -> None:
         val_data, args.batch, config.block_size, args.eval_batches, args.seed + 2
     )
     train_generator = torch.Generator().manual_seed(args.seed)
+    if no_recovery and args.target_bpc > 0.0:
+        print(
+            "warning: --bag-ratio leaves no recovery phase; "
+            "--target-bpc will not trigger",
+            flush=True,
+        )
+    bag_train_eval = (
+        make_bag_eval_batches(
+            train_data,
+            args.batch,
+            config.block_size,
+            args.bag_size,
+            args.eval_batches,
+            args.seed + 1,
+        )
+        if tst_steps > 0
+        else []
+    )
+    bag_val_eval = (
+        make_bag_eval_batches(
+            val_data,
+            args.batch,
+            config.block_size,
+            args.bag_size,
+            args.eval_batches,
+            args.seed + 2,
+        )
+        if tst_steps > 0
+        else []
+    )
+    bag_generator = torch.Generator().manual_seed(args.seed)
+    text_tokens_seen = 0
+    model_tokens_seen = 0
 
-    history: list[dict[str, float]] = []
+    history: list[dict[str, Any]] = []
     target_reached = False
     target_step: int | None = None
     target_time_s: float | None = None
@@ -792,33 +904,77 @@ def run(args: argparse.Namespace) -> None:
     training_started = time.perf_counter()
 
     for step in range(args.steps + 1):
+        phase = (
+            "bags"
+            if step < tst_steps or no_recovery
+            else "tokens"
+        )
         if step % args.eval_every == 0 or step == args.steps:
             train_loss = estimate_loss(model, train_eval_batches)
             val_loss = estimate_loss(model, val_eval_batches)
             train_bpc = train_loss / math.log(2) * train_tokens_per_char
             val_bpc = val_loss / math.log(2) * val_tokens_per_char
+            bag_train_loss: float | None = None
+            bag_val_loss: float | None = None
+            if phase == "bags":
+                bag_train_loss = estimate_bag_loss(
+                    model, bag_train_eval, args.bag_weight
+                )
+                bag_val_loss = estimate_bag_loss(
+                    model, bag_val_eval, args.bag_weight
+                )
             elapsed = time.perf_counter() - training_started
-            if args.target_bpc > 0.0 and val_bpc <= args.target_bpc:
+            if (
+                phase == "tokens"
+                and args.target_bpc > 0.0
+                and val_bpc <= args.target_bpc
+            ):
                 target_reached = True
                 target_step = step
                 target_time_s = elapsed
-            record = {
+            record: dict[str, Any] = {
                 "step": step,
+                "phase": phase,
                 "train_loss": train_loss,
                 "val_loss": val_loss,
                 "train_bpc": train_bpc,
                 "val_bpc": val_bpc,
                 "val_perplexity": math.exp(val_loss),
+                "text_tokens_seen": text_tokens_seen,
+                "model_tokens_seen": model_tokens_seen,
                 "elapsed_s": elapsed,
             }
+            if bag_train_loss is not None and bag_val_loss is not None:
+                record.update(
+                    {
+                        "bag_train_loss": bag_train_loss,
+                        "bag_val_loss": bag_val_loss,
+                        "bag_train_bpc": bag_train_loss
+                        / math.log(2)
+                        * train_tokens_per_char,
+                        "bag_val_bpc": bag_val_loss
+                        / math.log(2)
+                        * val_tokens_per_char,
+                    }
+                )
             history.append(record)
-            print(
-                f"eval step {step:5d} | train {train_loss:.4f} | "
-                f"val {val_loss:.4f} | val_bpc {val_bpc:.4f} | "
-                f"val_ppl {record['val_perplexity']:8.2f} | "
-                f"{elapsed:7.1f}s",
-                flush=True,
-            )
+            if phase == "bags":
+                print(
+                    f"eval step {step:5d} | bags | "
+                    f"bag_train {bag_train_loss:.4f} | "
+                    f"bag_val {bag_val_loss:.4f} | "
+                    f"text_tokens {text_tokens_seen:,} | "
+                    f"{elapsed:7.1f}s",
+                    flush=True,
+                )
+            else:
+                print(
+                    f"eval step {step:5d} | tokens | train {train_loss:.4f} | "
+                    f"val {val_loss:.4f} | val_bpc {val_bpc:.4f} | "
+                    f"val_ppl {record['val_perplexity']:8.2f} | "
+                    f"{elapsed:7.1f}s",
+                    flush=True,
+                )
             checkpoint_bytes = save_checkpoint(
                 args.out,
                 model,
@@ -830,7 +986,14 @@ def run(args: argparse.Namespace) -> None:
                     "target_reached": target_reached,
                     "target_step": target_step,
                     "target_time_s": target_time_s,
-                    "tokens_seen": step * args.batch * config.block_size,
+                    "tokens_seen": model_tokens_seen,
+                    "text_tokens_seen": text_tokens_seen,
+                    "data_unit": args.data_unit,
+                    "bag_size": args.bag_size,
+                    "bag_ratio": args.bag_ratio,
+                    "bag_weight": args.bag_weight,
+                    "tst_steps": tst_steps,
+                    "phase": phase,
                     "tokenizer": tokenizer.kind,
                     "tokens_per_char": {
                         "train": train_tokens_per_char,
@@ -854,12 +1017,33 @@ def run(args: argparse.Namespace) -> None:
         if step == args.steps:
             break
 
-        x, y = get_batch(train_data, args.batch, config.block_size, train_generator)
-        x = x.to(device, non_blocking=True)
-        y = y.to(device, non_blocking=True)
-        _, loss = model(x, y)
-        if loss is None:
-            raise RuntimeError("model returned no loss")
+        if phase == "bags":
+            bag_batch = make_bag_batch(
+                train_data,
+                args.batch,
+                config.block_size,
+                args.bag_size,
+                bag_generator,
+            )
+            x = bag_batch.inputs.to(device, non_blocking=True)
+            y = bag_batch.targets.to(device, non_blocking=True)
+            logits = bag_logits(model, x)
+            loss = bag_mce_loss(logits, y, args.bag_weight)
+            text_tokens_seen += (
+                args.batch * (config.block_size + 1) * args.bag_size
+            )
+            model_tokens_seen += args.batch * config.block_size
+        else:
+            x, y = get_batch(
+                train_data, args.batch, config.block_size, train_generator
+            )
+            x = x.to(device, non_blocking=True)
+            y = y.to(device, non_blocking=True)
+            _, loss = model(x, y)
+            if loss is None:
+                raise RuntimeError("model returned no loss")
+            text_tokens_seen += args.batch * config.block_size
+            model_tokens_seen += args.batch * config.block_size
         if not torch.isfinite(loss):
             raise RuntimeError(f"non-finite loss at step {step}: {loss.item()}")
 
@@ -874,24 +1058,34 @@ def run(args: argparse.Namespace) -> None:
 
         if step > 0 and step % 50 == 0:
             print(
-                f"step {step:5d} | batch loss {loss.item():.4f} | "
+                f"step {step:5d} | {phase} | batch loss {loss.item():.4f} | "
                 f"grad_norm {gradient_norm.item():.3f} | "
                 f"{time.perf_counter() - training_started:7.1f}s",
                 flush=True,
             )
 
     training_wall = time.perf_counter() - training_started
+    final = history[-1]
+    if final.get("phase") == "bags":
+        print(
+            "warning: training ended in the superposition phase; "
+            "the checkpoint is not a fully recovered next-token model",
+            flush=True,
+        )
     sample = sample_text(
         model, tokenizer, args.prompt, args.gen_tokens, args.temperature
     )
     print("\nsample:", flush=True)
     print(sample, flush=True)
 
-    train_losses = [record["train_loss"] for record in history]
+    token_losses = [
+        record["train_loss"]
+        for record in history
+        if record.get("phase") == "tokens"
+    ]
     monotonic = all(
-        later < earlier for earlier, later in itertools.pairwise(train_losses)
+        later < earlier for earlier, later in itertools.pairwise(token_losses)
     )
-    final = history[-1]
     print("\nsummary:", flush=True)
     print(f"  initial_train_loss: {history[0]['train_loss']:.4f}", flush=True)
     print(f"  final_train_loss: {final['train_loss']:.4f}", flush=True)
@@ -906,13 +1100,33 @@ def run(args: argparse.Namespace) -> None:
         f"val {val_tokens_per_char:.4f}",
         flush=True,
     )
+    print(
+        f"  data_unit: {args.data_unit} | bag_size {args.bag_size} | "
+        f"bag_ratio {args.bag_ratio:.2f} | tst_steps {tst_steps}",
+        flush=True,
+    )
+    print(
+        f"  text_tokens_seen: {text_tokens_seen:,} | "
+        f"model_tokens_seen: {model_tokens_seen:,}",
+        flush=True,
+    )
     print(f"  target_bpc: {args.target_bpc:.4f}", flush=True)
     print(f"  target_reached: {target_reached}", flush=True)
     if target_reached:
+        target_record = next(
+            record
+            for record in history
+            if record.get("step") == target_step
+        )
         print(f"  target_step: {target_step}", flush=True)
         print(f"  target_time_s: {target_time_s:.1f}", flush=True)
         print(
-            f"  target_tokens_seen: {target_step * args.batch * config.block_size:,}",
+            f"  target_model_tokens: "
+            f"{target_step * args.batch * config.block_size:,}",
+            flush=True,
+        )
+        print(
+            f"  target_text_tokens: {target_record['text_tokens_seen']:,}",
             flush=True,
         )
     print(f"  training_wall_s: {training_wall:.1f}", flush=True)

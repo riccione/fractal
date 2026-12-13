@@ -115,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--alpha", type=float, default=0.1)
     parser.add_argument(
         "--tokenizer",
-        choices=("char", "bpe"),
+        choices=("char", "unicode", "bpe"),
         default="char",
     )
     parser.add_argument("--bpe-vocab-size", type=int, default=16384)
