@@ -80,7 +80,7 @@ unless `--keep` is set:
 ```bash
 ./infra/run_matrix.sh \
   --profile cpu \
-  --branch feat/radical-experiments \
+  --branch feat/token-superposition \
   --threads 8 \
   --seeds "1337 1338 1339"
 ```
@@ -123,10 +123,8 @@ infra/results/<timestamp>-<profile>/
 ### Repository and branch
 
 By default, `run_remote.sh` converts `git remote get-url origin` to HTTPS and
-uses branch `main`. The radical matrix currently lives on
-`feat/radical-experiments`; pass `--branch feat/radical-experiments` until it is
-merged, or merge it first. `run_matrix.sh` defaults to that branch. Override
-with:
+uses branch `main`. `run_matrix.sh` defaults to the current local branch, which
+is usually what you want while developing. Override with:
 
 ```bash
 ./infra/run_remote.sh \
@@ -179,7 +177,7 @@ Matrix options:
 ./infra/run_remote.sh \
   --profile cpu \
   --experiment matrix \
-  --branch feat/radical-experiments \
+  --branch feat/token-superposition \
   --threads 8 \
   --seeds "1337 1338 1339" \
   --variants "lru gla mdlm recursive fractal vsa nca" \
@@ -192,7 +190,7 @@ For a token-matched long-context run:
 ```bash
 ./infra/run_remote.sh \
   --profile cpu --experiment matrix \
-  --branch feat/radical-experiments --threads 8 \
+  --branch feat/token-superposition --threads 8 \
   --seeds "1337 1338 1339" \
   --block-size 512 --steps 500
 ```
@@ -214,6 +212,21 @@ For BPE:
 `--bpe-min-frequency` options. `run_matrix.sh` forwards them automatically.
 The checkpoint stores the tokenizer state, so `evaluate`, `bench`, and
 `probes` work without rebuilding it.
+
+For Token Superposition Training:
+
+```bash
+./infra/run_matrix.sh \
+  --profile cpu --threads 8 \
+  --tokenizer unicode \
+  --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --seeds "1337 1338 1339" \
+  --target-bpc 1.8
+```
+
+`run_remote.sh` and `run_matrix.sh` also accept `--data-unit`, `--bag-size`,
+`--bag-ratio`, and `--bag-weight`. The remote runner passes them to every
+training run and records them in the manifest.
 
 Use `--destroy` with `run_remote.sh` to destroy the instance after downloading
 results. The `run_matrix.sh` wrapper does this automatically.
@@ -259,7 +272,7 @@ downloaded. `run_matrix.sh` is the full wrapper: it runs `terraform init` and
   installing. The remote runner calls `scripts/setup_cuda.sh`.
 - **GPU quota**: g4dn.xlarge requires the `g4dn`/`g` quota in the target region.
 - **`matrix` rejects a variant**: the instance cloned a branch without the
-  radical code. Use `--branch feat/radical-experiments` or merge it first.
+  radical code. Use `--branch feat/token-superposition` or merge it first.
 - **CPU run is slower than expected**: use `--threads 8` on `c7i.4xlarge`.
   `--threads 0` selects all 16 vCPUs and can oversubscribe the 8 physical cores.
 - **`terraform destroy` fails after a custom apply**: pass the same

@@ -8,7 +8,8 @@ TF_DIR="$ROOT/infra/terraform"
 RUN_REMOTE="$ROOT/infra/run_remote.sh"
 
 PROFILE=""
-BRANCH="feat/radical-experiments"
+BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null || true)"
+BRANCH="${BRANCH:-main}"
 VARIANTS="gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r \
 lru gla mdlm recursive fractal vsa nca"
 SEEDS="1337 1338 1339"
@@ -24,6 +25,10 @@ TOKENIZER="char"
 BPE_VOCAB_SIZE="16384"
 BPE_MIN_FREQUENCY="1"
 TARGET_BPC="0.0"
+DATA_UNIT="tokens"
+BAG_SIZE="4"
+BAG_RATIO="0.3"
+BAG_WEIGHT="uniform"
 RESULTS_DIR=""
 MAX_WAIT="21600"
 POLL="30"
@@ -42,7 +47,7 @@ results into infra/results/, and destroys the instance unless --keep is set.
 Options:
   --profile cpu|gpu       Required.
   --branch NAME           Git branch on the instance
-                          (default: feat/radical-experiments).
+                          (default: the current local branch).
   --variants "a b c"      Variants to compare.
   --seeds "1337 ..."      Seed list (default: 1337 1338 1339).
   --threads N             CPU threads (default: 8 on CPU, 4 on GPU).
@@ -53,10 +58,14 @@ Options:
   --block-size N          Context length (default: 128).
   --test-stories N        Held-out test stories (default: 500).
   --eval-batches N        Eval batches per split (default: 20).
-  --tokenizer char|bpe    Tokenizer (default: char).
+  --tokenizer char|unicode|bpe  Tokenizer (default: char).
   --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
   --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
   --target-bpc VALUE      Stop at validation BPC <= VALUE (default: 0 = off).
+  --data-unit tokens|bags Data unit (default: tokens).
+  --bag-size N            Tokens per bag for TST (default: 4).
+  --bag-ratio R           Superposition fraction (default: 0.3).
+  --bag-weight NAME       uniform or power (default: uniform).
   --results-dir DIR       Local result root (default: infra/results).
   --repo-url URL          Git clone URL. Defaults to origin.
   --git-ssh-key PATH      SSH private key for a private SSH repo.
@@ -90,6 +99,10 @@ while [ $# -gt 0 ]; do
     --bpe-vocab-size) BPE_VOCAB_SIZE="$2"; shift 2 ;;
     --bpe-min-frequency) BPE_MIN_FREQUENCY="$2"; shift 2 ;;
     --target-bpc) TARGET_BPC="$2"; shift 2 ;;
+    --data-unit) DATA_UNIT="$2"; shift 2 ;;
+    --bag-size) BAG_SIZE="$2"; shift 2 ;;
+    --bag-ratio) BAG_RATIO="$2"; shift 2 ;;
+    --bag-weight) BAG_WEIGHT="$2"; shift 2 ;;
     --results-dir) RESULTS_DIR="$2"; shift 2 ;;
     --repo-url) REPO_URL="$2"; shift 2 ;;
     --git-ssh-key) GIT_SSH_KEY="$2"; shift 2 ;;
@@ -108,8 +121,18 @@ case "$PROFILE" in
 esac
 
 case "$TOKENIZER" in
-  char|bpe) ;;
+  char|unicode|bpe) ;;
   *) echo "invalid --tokenizer: $TOKENIZER" >&2; exit 2 ;;
+esac
+
+case "$DATA_UNIT" in
+  tokens|bags) ;;
+  *) echo "invalid --data-unit: $DATA_UNIT" >&2; exit 2 ;;
+esac
+
+case "$BAG_WEIGHT" in
+  uniform|power) ;;
+  *) echo "invalid --bag-weight: $BAG_WEIGHT" >&2; exit 2 ;;
 esac
 
 if [ -z "$THREADS" ]; then
@@ -155,6 +178,10 @@ RUN_ARGS=(
   --bpe-vocab-size "$BPE_VOCAB_SIZE"
   --bpe-min-frequency "$BPE_MIN_FREQUENCY"
   --target-bpc "$TARGET_BPC"
+  --data-unit "$DATA_UNIT"
+  --bag-size "$BAG_SIZE"
+  --bag-ratio "$BAG_RATIO"
+  --bag-weight "$BAG_WEIGHT"
   --max-wait "$MAX_WAIT"
   --poll "$POLL"
 )
