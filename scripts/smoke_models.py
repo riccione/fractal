@@ -123,6 +123,23 @@ def configs() -> dict[str, dict[str, Any]]:
             "n_embd": 16,
             "n_recursions": 2,
         },
+        "lowrank": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 2,
+            "n_head": 4,
+            "n_embd": 16,
+            "rank": 4,
+        },
+        "mod": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 3,
+            "n_head": 4,
+            "n_embd": 16,
+            "capacity": 0.5,
+            "first_layer_dense": True,
+        },
     }
 
 

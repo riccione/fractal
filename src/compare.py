@@ -224,6 +224,50 @@ VARIANTS: dict[str, dict[str, Any]] = {
         "arch": "mor",
         "extra": ["--n-layer", "4", "--mor-recursions", "2"],
     },
+    "gpt-2l": {
+        "arch": "gpt",
+        "extra": ["--gpt-attn", "sdpa", "--n-layer", "2"],
+    },
+    "gpt-3l": {
+        "arch": "gpt",
+        "extra": ["--gpt-attn", "sdpa", "--n-layer", "3"],
+    },
+    "recursive-1x4": {
+        "arch": "recursive",
+        "extra": ["--recursive-blocks", "1", "--recursive-steps", "4"],
+    },
+    "recursive-2x2": {
+        "arch": "recursive",
+        "extra": ["--recursive-blocks", "2", "--recursive-steps", "2"],
+    },
+    "lowrank-r32": {
+        "arch": "lowrank",
+        "extra": ["--lowrank-rank", "32"],
+    },
+    "lowrank-r16": {
+        "arch": "lowrank",
+        "extra": ["--lowrank-rank", "16"],
+    },
+    "lowrank-r8": {
+        "arch": "lowrank",
+        "extra": ["--lowrank-rank", "8"],
+    },
+    "mod-c33": {
+        "arch": "mod",
+        "extra": ["--mod-capacity", "0.34"],
+    },
+    "mod-c50": {
+        "arch": "mod",
+        "extra": ["--mod-capacity", "0.5"],
+    },
+    "mod-c75": {
+        "arch": "mod",
+        "extra": ["--mod-capacity", "0.75"],
+    },
+    "mod-all-c50": {
+        "arch": "mod",
+        "extra": ["--mod-capacity", "0.5", "--mod-all-layers"],
+    },
 }
 
 
@@ -405,9 +449,11 @@ def write_markdown(
         "",
         f"Generated: {timestamp.isoformat(timespec='seconds')}",
         "",
-        f"Same {settings['stories']:,}-story slice, {tokenizer} tokenizer"
-        f"{bpe_note}{data_note}, context {settings['block_size']}, "
-        f"batch {settings['batch_size']}, {settings['steps']:,} steps.",
+        (
+            f"Same {settings['stories']:,}-story slice, {tokenizer} tokenizer"
+            f"{bpe_note}{data_note}, context {settings['block_size']}, "
+            f"batch {settings['batch_size']}, {settings['steps']:,} steps."
+        ),
         "",
     ]
     if target > 0.0:

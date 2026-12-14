@@ -17,9 +17,11 @@ import torch.nn.functional as F
 from src.bags import bag_logits, bag_mce_loss, make_bag_batch
 from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fractal import FractalConfig, FractalHierarchy
+from src.lowrank import LowRankConfig, LowRankGPT
+from src.mod import MoD, MoDConfig
 from src.mor import MoR, MoRConfig
 from src.nca import NCA, NCAConfig
-from src.pipeline import Config, GPT
+from src.pipeline import GPT, Config
 from src.ssm import SSM, SSMConfig
 from src.tokenizer import BPETokenizer
 from src.vsa import VSA, VSAConfig
@@ -199,11 +201,95 @@ def check_mor() -> None:
     )
 
 
+def check_lowrank() -> None:
+    dense = GPT(
+        Config(
+            vocab_size=20,
+            block_size=32,
+            n_layer=2,
+            n_head=4,
+            n_embd=16,
+        )
+    )
+    config = LowRankConfig(
+        vocab_size=20,
+        block_size=32,
+        n_layer=2,
+        n_head=4,
+        n_embd=16,
+        rank=4,
+    )
+    model = LowRankGPT(config)
+    inputs = torch.randint(0, 20, (2, 32))
+    targets = torch.randint(0, 20, (2, 32))
+    logits, loss = model(inputs, targets)
+    assert logits.shape == (2, 32, 20)
+    assert loss is not None
+    loss.backward()
+    dense_params = dense.num_parameters()
+    lowrank_params = model.num_parameters()
+    assert lowrank_params < dense_params, (lowrank_params, dense_params)
+    assert any(parameter.grad is not None for parameter in model.parameters())
+    print(
+        f"PASS lowrank    params               "
+        f"{lowrank_params:,} < {dense_params:,} "
+        f"loss={float(loss.detach()):.4f}"
+    )
+
+
+def check_mod() -> None:
+    config = MoDConfig(
+        vocab_size=20,
+        block_size=32,
+        n_layer=3,
+        n_head=4,
+        n_embd=16,
+        capacity=0.5,
+        first_layer_dense=True,
+    )
+    model = MoD(config)
+    inputs = torch.randint(0, 20, (2, 32))
+    targets = torch.randint(0, 20, (2, 32))
+    logits, loss = model(inputs, targets)
+    assert logits.shape == (2, 32, 20)
+    assert loss is not None
+    loss.backward()
+    expected = [32, 16, 16]
+    assert model.last_active_counts == expected, model.last_active_counts
+    assert any(
+        parameter.grad is not None for parameter in model.routers.parameters()
+    )
+
+    all_routed = MoD(
+        MoDConfig(
+            vocab_size=20,
+            block_size=32,
+            n_layer=3,
+            n_head=4,
+            n_embd=16,
+            capacity=0.5,
+            first_layer_dense=False,
+        )
+    )
+    with torch.no_grad():
+        all_routed(inputs)
+    assert all_routed.last_active_counts == [16, 16, 16], (
+        all_routed.last_active_counts
+    )
+    print(
+        f"PASS mod        routing              active={model.last_active_counts} "
+        f"all-routed={all_routed.last_active_counts} "
+        f"loss={float(loss.detach()):.4f}"
+    )
+
+
 def main() -> int:
     torch.manual_seed(1337)
     check_bpe_tokenizer()
     check_bags()
     check_mor()
+    check_lowrank()
+    check_mod()
     check_ssm("lru")
     check_ssm("gla")
     check_vsa()
@@ -217,6 +303,19 @@ def main() -> int:
                 n_head=4,
                 n_embd=16,
                 chunk_size=8,
+            )
+        ),
+    )
+    check_causality(
+        "lowrank",
+        LowRankGPT(
+            LowRankConfig(
+                vocab_size=20,
+                block_size=32,
+                n_layer=2,
+                n_head=4,
+                n_embd=16,
+                rank=4,
             )
         ),
     )

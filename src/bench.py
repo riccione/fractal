@@ -78,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
             "mdlm",
             "byte-patch",
             "mor",
+            "lowrank",
+            "mod",
         ),
         default="gpt",
         help="architecture used when no checkpoint is given",
@@ -120,6 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--nca-kernel", type=int, default=3)
     parser.add_argument("--patch-size", type=int, default=4)
     parser.add_argument("--mor-recursions", type=int, default=2)
+    parser.add_argument("--lowrank-rank", type=int, default=16)
+    parser.add_argument("--mod-capacity", type=float, default=0.5)
+    parser.add_argument("--mod-all-layers", action="store_true")
     parser.add_argument("--diffusion-mask-min", type=float, default=0.05)
     parser.add_argument("--diffusion-mask-max", type=float, default=1.0)
     parser.add_argument("--diffusion-sampling-steps", type=int, default=32)
@@ -289,6 +294,25 @@ def run(args: argparse.Namespace) -> None:
                 "n_head": args.n_head,
                 "n_embd": args.n_embd,
                 "n_recursions": args.mor_recursions,
+            }
+        elif arch == "lowrank":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "rank": args.lowrank_rank,
+            }
+        elif arch == "mod":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "capacity": args.mod_capacity,
+                "first_layer_dense": not args.mod_all_layers,
             }
         elif arch == "mdlm":
             config_dict = {

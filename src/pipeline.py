@@ -24,12 +24,21 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from src.bags import (
+    bag_logits,
+    bag_mce_loss,
+    estimate_bag_loss,
+    make_bag_batch,
+    make_bag_eval_batches,
+)
 from src.cache import generate_with_cache
 from src.diffusion import DiffusionConfig, MaskedDiffusionLM
-from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
 from src.fractal import FractalConfig, FractalHierarchy
-from src.nca import NCA, NCAConfig
+from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
+from src.lowrank import LowRankConfig, LowRankGPT
+from src.mod import MoD, MoDConfig
 from src.mor import MoR, MoRConfig
+from src.nca import NCA, NCAConfig
 from src.patch_model import BytePatchLM, PatchConfig
 from src.recursive import RecursiveConfig, RecursiveGPT
 from src.runtime import (
@@ -47,13 +56,6 @@ from src.tokenizer import (
     train_bpe_cached,
 )
 from src.vsa import VSA, VSAConfig
-from src.bags import (
-    bag_logits,
-    bag_mce_loss,
-    estimate_bag_loss,
-    make_bag_batch,
-    make_bag_eval_batches,
-)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -264,6 +266,10 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         return NCA(NCAConfig(**config))
     if arch == "mor":
         return MoR(MoRConfig(**config))
+    if arch == "lowrank":
+        return LowRankGPT(LowRankConfig(**config))
+    if arch == "mod":
+        return MoD(MoDConfig(**config))
     if arch == "byte-patch":
         return BytePatchLM(PatchConfig(**config))
     if arch == "mdlm":
@@ -455,6 +461,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="recursion depth for --arch mor",
     )
     parser.add_argument(
+        "--lowrank-rank",
+        type=int,
+        default=16,
+        help="bottleneck rank for --arch lowrank",
+    )
+    parser.add_argument(
+        "--mod-capacity",
+        type=float,
+        default=0.5,
+        help="fraction of tokens processed per routed layer for --arch mod",
+    )
+    parser.add_argument(
+        "--mod-all-layers",
+        action="store_true",
+        help="route the first layer too instead of keeping it dense",
+    )
+    parser.add_argument(
         "--arch",
         choices=(
             "gpt",
@@ -470,6 +493,8 @@ def build_parser() -> argparse.ArgumentParser:
             "mdlm",
             "byte-patch",
             "mor",
+            "lowrank",
+            "mod",
         ),
         default="gpt",
         help="model architecture; gpt is the baseline",
@@ -647,6 +672,12 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--patch-size must be positive")
     if args.mor_recursions < 1:
         raise SystemExit("--mor-recursions must be positive")
+    if args.lowrank_rank < 1:
+        raise SystemExit("--lowrank-rank must be positive")
+    if args.arch == "lowrank" and args.lowrank_rank >= args.n_embd:
+        raise SystemExit("--lowrank-rank must be smaller than --n-embd")
+    if not 0.0 < args.mod_capacity <= 1.0:
+        raise SystemExit("--mod-capacity must be in (0, 1]")
     if args.arch == "mor" and args.data_unit != "tokens":
         raise SystemExit("--arch mor does not support --data-unit bags")
     if not 0.0 <= args.bag_ratio <= 1.0:
@@ -682,7 +713,7 @@ def run(args: argparse.Namespace) -> None:
             )
 
     tst_steps = (
-        int(round(args.steps * args.bag_ratio))
+        round(args.steps * args.bag_ratio)
         if args.data_unit == "bags"
         else 0
     )
@@ -809,6 +840,27 @@ def run(args: argparse.Namespace) -> None:
             n_recursions=args.mor_recursions,
         )
         model = MoR(config)
+    elif args.arch == "lowrank":
+        config = LowRankConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            rank=args.lowrank_rank,
+        )
+        model = LowRankGPT(config)
+    elif args.arch == "mod":
+        config = MoDConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            capacity=args.mod_capacity,
+            first_layer_dense=not args.mod_all_layers,
+        )
+        model = MoD(config)
     elif args.arch == "fractal":
         config = FractalConfig(
             vocab_size=tokenizer.vocab_size,

@@ -260,6 +260,45 @@ token-choice routing, persistent KV caches, or depth-wise inference batching.
 The design and experiment plan are in
 [`docs/mixture-of-recursions-plan.md`](docs/mixture-of-recursions-plan.md).
 
+### Low-rank weights
+
+`--arch lowrank` replaces every non-embedding matrix in the transformer with a
+rank-`r` factorization, `W = U V`. Embeddings and the tied output head stay
+dense. This is the smallest and most conventional efficiency probe in the repo:
+
+```bash
+uv run python -m src.pipeline \
+  --arch lowrank --lowrank-rank 16 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/lowrank_r16.pt
+```
+
+The implementation is a naive factorization. It does **not** include Spectron's
+spectral renormalization, orthogonalization, or the Muon optimizer, so it is a
+parameter/quality screen rather than a reproduction of the 2026 low-rank
+pretraining results. See
+[`docs/efficiency-probes.md`](docs/efficiency-probes.md).
+
+### Mixture-of-Depths
+
+`--arch mod` adds a per-layer router that sends only a fixed fraction of tokens
+through each transformer block. Tokens that are not selected skip the block
+through the residual path. The first layer stays dense by default; later layers
+use `--mod-capacity`:
+
+```bash
+uv run python -m src.pipeline \
+  --arch mod --n-layer 4 --mod-capacity 0.5 \
+  --stories 2000 --steps 2000 --eval-every 250 --batch 16 \
+  --out checkpoints/mod_c50.pt
+```
+
+This is a MoD-lite: expert-choice per-sequence top-k, compacted attention among
+selected tokens, and gated residual updates. It does not implement the paper's
+predictor-based sampling path, routed-token KV caches, or depth-wise inference
+batching. The four-idea assessment is in
+[`docs/efficiency-probes.md`](docs/efficiency-probes.md).
+
 ## Model
 
 A small decoder-only transformer:
@@ -613,6 +652,8 @@ implementation-first experiments; no training results are claimed yet.
 | `gla` | `src/ssm.py` | input-gated linear attention, chunkwise scan, recurrent decode |
 | `recursive` | `src/recursive.py` | weight-shared transformer depth with optional deep supervision |
 | `mor` | `src/mor.py` | shared transformer stack with expert-choice adaptive recursion depth |
+| `lowrank` | `src/lowrank.py` | GPT with low-rank attention and MLP matrices |
+| `mod` | `src/mod.py` | per-layer top-k token routing (Mixture-of-Depths) |
 | `byte-patch` | `src/patch_model.py` | fixed-patch byte-level BLT-lite compression probe |
 | `fractal` | `src/fractal.py` | two-level causal hierarchy with a shared transformer block |
 | `vsa` | `src/vsa.py` | fixed multi-scale complex phasor memory with a trained readout |
@@ -641,7 +682,7 @@ The comparison runner accepts the new architectures:
 
 ```bash
 uv run python -m src.compare \
-  --variants lru gla recursive fractal vsa nca mdlm \
+  --variants lru gla recursive mor lowrank mod fractal vsa nca mdlm \
   --seeds 1337
 ```
 
@@ -737,6 +778,8 @@ src/parity.py     exact/fast attention, scan, and cache parity harness
 src/ssm.py        LRU and gated linear attention
 src/recursive.py  recursive-depth transformer
 src/mor.py        shared-stack mixture-of-recursions
+src/lowrank.py    low-rank transformer
+src/mod.py        mixture-of-depths token routing
 src/fractal.py    two-level causal fractal hierarchy
 src/vsa.py        multi-scale complex phasor memory
 src/nca.py        causal neural cellular automaton
