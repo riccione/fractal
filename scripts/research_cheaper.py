@@ -20,7 +20,11 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
+from src.fractal import FractalConfig, FractalHierarchy
+from src.fsm import FSM, FSMConfig
 from src.local_gpt import LocalConfig, LocalGPT
+from src.local_ssm import LocalSSM, LocalSSMConfig
+from src.nca import NCA, NCAConfig
 from src.optim import build_muon_optimizers
 from src.pipeline import (
     GPT,
@@ -33,6 +37,7 @@ from src.pipeline import (
 )
 from src.prior import NgramPrior
 from src.runtime import configure_runtime, resolve_device
+from src.ssm import SSM, SSMConfig
 from src.tokenizer import CharTokenizer
 from src.value_residual import ValueResidualConfig, ValueResidualGPT
 
@@ -356,6 +361,219 @@ VARIANTS: dict[str, dict[str, Any]] = {
         "n_head": 4,
         "learning_rate": 1e-3,
     },
+    "fsm-la-adam1e3": {
+        "model": "fsm-la",
+        "learning_rate": 1e-3,
+    },
+    "lru-adam1e3": {
+        "model": "lru",
+        "learning_rate": 1e-3,
+    },
+    "gla-adam1e3": {
+        "model": "gla",
+        "learning_rate": 1e-3,
+    },
+    "nca-adam1e3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "learning_rate": 1e-3,
+    },
+    "nca8-adam1e3": {
+        "model": "nca",
+        "nca_steps": 8,
+        "learning_rate": 1e-3,
+    },
+    "nca-k5-adam1e3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "nca_kernel": 5,
+        "learning_rate": 1e-3,
+    },
+    "fractal-adam1e3": {
+        "model": "fractal",
+        "n_layer": 1,
+        "learning_rate": 1e-3,
+    },
+    "local-noattn": {
+        "model": "local",
+        "local_mode": "both",
+        "conv_kernel": 5,
+        "history": 3,
+        "use_attention": False,
+        "learning_rate": 1e-3,
+    },
+    "local-noattn-mlp": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 3,
+        "use_attention": False,
+        "learning_rate": 1e-3,
+    },
+    "local-lru-hist3": {
+        "model": "local-ssm",
+        "kind": "lru",
+        "history": 3,
+        "learning_rate": 1e-3,
+    },
+    "local-gla-hist3": {
+        "model": "local-ssm",
+        "kind": "gla",
+        "history": 3,
+        "learning_rate": 1e-3,
+    },
+    "muon-fsm-la": {
+        "model": "fsm-la",
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-local-noattn": {
+        "model": "local",
+        "local_mode": "both",
+        "conv_kernel": 5,
+        "history": 3,
+        "use_attention": False,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-local-lru-hist3": {
+        "model": "local-ssm",
+        "kind": "lru",
+        "history": 3,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-local-gla-hist3": {
+        "model": "local-ssm",
+        "kind": "gla",
+        "history": 3,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-local-noattn-mlp": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 3,
+        "use_attention": False,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-nca": {
+        "model": "nca",
+        "nca_steps": 4,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "muon-nca8": {
+        "model": "nca",
+        "nca_steps": 8,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "distill-local-noattn-mlp": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 3,
+        "use_attention": False,
+        "distill": 1.0,
+        "learning_rate": 1e-3,
+    },
+    "distill-nca": {
+        "model": "nca",
+        "nca_steps": 4,
+        "distill": 1.0,
+        "learning_rate": 1e-3,
+    },
+    "muon-distill-local-noattn-mlp": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 3,
+        "use_attention": False,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+        "distill": 1.0,
+    },
+    "muon-distill-nca": {
+        "model": "nca",
+        "nca_steps": 4,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+        "distill": 1.0,
+    },
+    "nca-hist3-adam1e3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "history": 3,
+        "learning_rate": 1e-3,
+    },
+    "muon-nca-hist3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "history": 3,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+    },
+    "distill-nca-hist3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "history": 3,
+        "distill": 1.0,
+        "learning_rate": 1e-3,
+    },
+    "muon-distill-nca-hist3": {
+        "model": "nca",
+        "nca_steps": 4,
+        "history": 3,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+        "distill": 1.0,
+    },
+    "local-noattn-mlp-hist5": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 5,
+        "use_attention": False,
+        "learning_rate": 1e-3,
+    },
+    "local-noattn-mlp-hist7": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 7,
+        "use_attention": False,
+        "learning_rate": 1e-3,
+    },
+    "muon-distill-noattn-mlp-hist5": {
+        "model": "local",
+        "local_mode": "bigram",
+        "history": 5,
+        "use_attention": False,
+        "optimizer": "muon",
+        "muon_lr": 0.01,
+        "adam_lr": 1e-3,
+        "nesterov": True,
+        "distill": 1.0,
+    },
 }
 
 
@@ -517,6 +735,69 @@ def build_model(variant: dict[str, Any], vocab_size: int, args: argparse.Namespa
                 conv_kernel=variant.get("conv_kernel", 3),
                 bigram_bias=variant.get("bigram_bias", False),
                 history=variant.get("history", 1),
+                use_attention=variant.get("use_attention", True),
+            )
+        )
+    if variant["model"] in ("lru", "gla"):
+        return SSM(
+            SSMConfig(
+                vocab_size=vocab_size,
+                block_size=args.block_size,
+                n_layer=n_layer,
+                n_embd=n_embd,
+                expand=variant.get("expand", 2),
+                chunk_size=variant.get("chunk_size", 16),
+                kind=variant["model"],
+            )
+        )
+    if variant["model"] == "local-ssm":
+        return LocalSSM(
+            LocalSSMConfig(
+                vocab_size=vocab_size,
+                block_size=args.block_size,
+                n_layer=n_layer,
+                n_embd=n_embd,
+                expand=variant.get("expand", 2),
+                chunk_size=variant.get("chunk_size", 16),
+                kind=variant.get("kind", "lru"),
+                history=variant.get("history", 3),
+            )
+        )
+    if variant["model"] == "nca":
+        return NCA(
+            NCAConfig(
+                vocab_size=vocab_size,
+                block_size=args.block_size,
+                n_embd=n_embd,
+                n_steps=variant.get("nca_steps", 4),
+                kernel_size=variant.get("nca_kernel", 3),
+                history=variant.get("history", 0),
+            )
+        )
+    if variant["model"] == "fsm-la":
+        return FSM(
+            FSMConfig(
+                vocab_size=vocab_size,
+                block_size=args.block_size,
+                n_layer=n_layer,
+                n_head=n_head,
+                n_embd=n_embd,
+                n_scales=variant.get("n_scales", 4),
+                decay_min=0.5,
+                decay_max=0.99,
+                attn_impl="chunkwise",
+                chunk_size=variant.get("chunk_size", 64),
+            )
+        )
+    if variant["model"] == "fractal":
+        return FractalHierarchy(
+            FractalConfig(
+                vocab_size=vocab_size,
+                block_size=args.block_size,
+                n_layer=n_layer,
+                n_head=n_head,
+                n_embd=n_embd,
+                chunk_size=variant.get("chunk_size", 16),
             )
         )
     raise ValueError(f"unknown model: {variant['model']}")

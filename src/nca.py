@@ -30,6 +30,7 @@ class NCAConfig:
     n_embd: int = 64
     n_steps: int = 4
     kernel_size: int = 3
+    history: int = 0
     dropout: float = 0.0
     bias: bool = True
 
@@ -38,6 +39,8 @@ class NCAConfig:
             raise ValueError("n_steps must be positive")
         if self.kernel_size < 1:
             raise ValueError("kernel_size must be positive")
+        if self.history < 0:
+            raise ValueError("history must be non-negative")
 
 
 class NCA(nn.Module):
@@ -50,6 +53,12 @@ class NCA(nn.Module):
         self.cfg = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
         self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.prev_embeds = nn.ModuleList(
+            [
+                nn.Embedding(config.vocab_size + 1, config.n_embd)
+                for _ in range(config.history)
+            ]
+        )
         self.dropout = nn.Dropout(config.dropout)
         self.norm_1 = nn.LayerNorm(config.n_embd, bias=config.bias)
         self.conv = nn.Conv1d(
@@ -76,13 +85,13 @@ class NCA(nn.Module):
         return count_parameters(self)
 
     def describe(self) -> str:
+        history = f"/h{self.cfg.history}" if self.cfg.history else ""
         return (
             f"NCA {self.cfg.n_steps}steps/k{self.cfg.kernel_size}/"
-            f"{self.cfg.n_embd}d"
+            f"{self.cfg.n_embd}d{history}"
         )
 
     def _local_rule(self, x: torch.Tensor) -> torch.Tensor:
-        batch, steps, channels = x.shape
         hidden = self.norm_1(x).transpose(1, 2)
         hidden = F.pad(hidden, (self.cfg.kernel_size - 1, 0))
         hidden = self.conv(hidden).transpose(1, 2)
@@ -91,11 +100,23 @@ class NCA(nn.Module):
         return x + gate * hidden
 
     def embed_tokens(self, idx: torch.Tensor) -> torch.Tensor:
-        _, steps = idx.shape
+        batch, steps = idx.shape
         if steps > self.cfg.block_size:
             raise ValueError("sequence is longer than block_size")
         positions = torch.arange(steps, device=idx.device)
-        return self.dropout(self.wte(idx) + self.wpe(positions))
+        x = self.wte(idx) + self.wpe(positions)
+        for lag, embed in enumerate(self.prev_embeds, start=1):
+            if lag >= steps:
+                break
+            start = torch.full(
+                (batch, lag),
+                self.cfg.vocab_size,
+                dtype=torch.long,
+                device=idx.device,
+            )
+            shifted = torch.cat([start, idx[:, :-lag]], dim=1)
+            x = x + embed(shifted)
+        return self.dropout(x)
 
     def embed_bags(self, bags: torch.Tensor) -> torch.Tensor:
         _, positions, _ = bags.shape

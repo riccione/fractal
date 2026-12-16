@@ -38,6 +38,7 @@ class LocalConfig:
     conv_kernel: int = 3
     bigram_bias: bool = False
     history: int = 1
+    use_attention: bool = True
     dropout: float = 0.0
     bias: bool = True
 
@@ -80,12 +81,15 @@ class LocalBlock(nn.Module):
         n_head: int,
         use_conv: bool,
         conv_kernel: int,
+        use_attention: bool = True,
         dropout: float = 0.0,
         bias: bool = True,
     ) -> None:
         super().__init__()
-        self.ln_1 = nn.LayerNorm(n_embd, bias=bias)
-        self.attn = CausalSelfAttention(n_embd, n_head, dropout, bias)
+        self.use_attention = use_attention
+        if use_attention:
+            self.ln_1 = nn.LayerNorm(n_embd, bias=bias)
+            self.attn = CausalSelfAttention(n_embd, n_head, dropout, bias)
         self.ln_2 = nn.LayerNorm(n_embd, bias=bias)
         self.mlp = MLP(n_embd, dropout, bias)
         self.use_conv = use_conv
@@ -95,7 +99,8 @@ class LocalBlock(nn.Module):
             self.conv_gate = nn.Parameter(torch.zeros(1))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x + self.attn(self.ln_1(x))
+        if self.use_attention:
+            x = x + self.attn(self.ln_1(x))
         x = x + self.mlp(self.ln_2(x))
         if self.use_conv:
             x = x + torch.tanh(self.conv_gate) * self.conv(self.ln_3(x))
@@ -131,6 +136,7 @@ class LocalGPT(nn.Module):
                     config.n_head,
                     self.use_conv,
                     config.conv_kernel,
+                    config.use_attention,
                     config.dropout,
                     config.bias,
                 )
@@ -142,19 +148,20 @@ class LocalGPT(nn.Module):
 
         self.apply(init_weights)
         for block in self.blocks:
-            nn.init.normal_(
-                block.attn.proj.weight,
-                mean=0.0,
-                std=0.02 / math.sqrt(2 * config.n_layer),
-            )
+            if self.use_conv:
+                nn.init.normal_(block.conv.conv.weight, mean=0.0, std=0.02)
+                nn.init.zeros_(block.conv.conv.bias)
+            if block.use_attention:
+                nn.init.normal_(
+                    block.attn.proj.weight,
+                    mean=0.0,
+                    std=0.02 / math.sqrt(2 * config.n_layer),
+                )
             nn.init.normal_(
                 block.mlp.proj.weight,
                 mean=0.0,
                 std=0.02 / math.sqrt(2 * config.n_layer),
             )
-            if self.use_conv:
-                nn.init.normal_(block.conv.conv.weight, mean=0.0, std=0.02)
-                nn.init.zeros_(block.conv.conv.bias)
         if self.use_bias:
             nn.init.zeros_(self.prev_bias.weight)
         self.lm_head.weight = self.wte.weight
@@ -170,6 +177,8 @@ class LocalGPT(nn.Module):
             extras += "/bias"
         if self.cfg.history > 1:
             extras += f"/h{self.cfg.history}"
+        if not self.cfg.use_attention:
+            extras += "/noattn"
         return f"local-{extras} {self.cfg.n_layer}L/{self.cfg.n_embd}d"
 
     def forward(
