@@ -81,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
             "lowrank",
             "mod",
             "local",
+            "local-ssm",
             "value-residual",
         ),
         default="gpt",
@@ -135,6 +136,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--local-history", type=int, default=1)
     parser.add_argument("--local-conv-kernel", type=int, default=3)
     parser.add_argument("--local-bigram-bias", action="store_true")
+    parser.add_argument("--local-no-attention", action="store_true")
+    parser.add_argument(
+        "--local-ssm-kind", choices=("lru", "gla"), default="lru"
+    )
+    parser.add_argument("--nca-history", type=int, default=0)
     parser.add_argument(
         "--value-residual-mode",
         choices=("residual", "shared"),
@@ -291,6 +297,7 @@ def run(args: argparse.Namespace) -> None:
                 "n_embd": args.n_embd,
                 "n_steps": args.nca_steps,
                 "kernel_size": args.nca_kernel,
+                "history": args.nca_history,
             }
         elif arch == "byte-patch":
             config_dict = {
@@ -339,6 +346,18 @@ def run(args: argparse.Namespace) -> None:
                 "local_mode": args.local_mode,
                 "conv_kernel": args.local_conv_kernel,
                 "bigram_bias": args.local_bigram_bias,
+                "history": args.local_history,
+                "use_attention": not args.local_no_attention,
+            }
+        elif arch == "local-ssm":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_embd": args.n_embd,
+                "expand": args.ssm_expand,
+                "chunk_size": args.ssm_chunk_size,
+                "kind": args.local_ssm_kind,
                 "history": args.local_history,
             }
         elif arch == "value-residual":
