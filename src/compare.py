@@ -268,6 +268,76 @@ VARIANTS: dict[str, dict[str, Any]] = {
         "arch": "mod",
         "extra": ["--mod-capacity", "0.5", "--mod-all-layers"],
     },
+    "value-residual": {
+        "arch": "value-residual",
+        "extra": ["--value-residual-mode", "residual"],
+    },
+    "local-conv5": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "conv",
+            "--local-conv-kernel",
+            "5",
+        ],
+    },
+    "local-bigram": {
+        "arch": "local",
+        "extra": ["--local-mode", "bigram", "--local-history", "1"],
+    },
+    "local-hist3": {
+        "arch": "local",
+        "extra": ["--local-mode", "bigram", "--local-history", "3"],
+    },
+    "local-both": {
+        "arch": "local",
+        "extra": ["--local-mode", "both", "--local-history", "1"],
+    },
+    "adam-1e3": {
+        "arch": "gpt",
+        "extra": ["--gpt-attn", "sdpa", "--learning-rate", "1e-3"],
+    },
+    "local-hist3-adam1e3": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-gpt": {
+        "arch": "gpt",
+        "extra": [
+            "--gpt-attn",
+            "sdpa",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-local-hist3": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
 }
 
 
@@ -754,6 +824,7 @@ def run(args: argparse.Namespace) -> None:
             runs.append(
                 {
                     "variant": variant,
+                    "variant_args": spec["extra"],
                     "seed": seed,
                     "arch": evaluation.get("arch"),
                     "device": evaluation.get("device"),
