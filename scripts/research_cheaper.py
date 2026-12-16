@@ -582,8 +582,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--variants",
         nargs="+",
-        choices=tuple(VARIANTS),
+        choices=tuple(VARIANTS) + ("all",),
         default=["gpt", "muon-lr02", "value-res", "prior-anneal"],
+        help="variant names, or 'all' to run every registered variant",
     )
     parser.add_argument("--seeds", nargs="+", type=int, default=[1337])
     parser.add_argument("--stories", type=int, default=DEFAULT_STORIES)
@@ -1112,6 +1113,10 @@ def write_markdown(
 
 
 def run(args: argparse.Namespace) -> None:
+    if "all" in args.variants:
+        if len(args.variants) != 1:
+            raise SystemExit("'all' cannot be combined with other variants")
+        args.variants = list(VARIANTS)
     if args.stories < 2:
         raise SystemExit("--stories must be at least 2")
     if args.steps < 1 or args.batch < 1 or args.block_size < 2:
