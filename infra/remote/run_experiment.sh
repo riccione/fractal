@@ -248,7 +248,8 @@ PY
 
 run_matrix() {
   local variants="${VARIANTS:-gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 \
-fsm-r lru gla mdlm recursive mor lowrank mod fractal vsa nca}"
+fsm-r lru gla mdlm recursive mor lowrank mod local-hist3 muon-local-hist3 \
+local-noattn muon-local-noattn fractal vsa nca}"
   local stories="${STORIES:-2000}"
   local steps="${STEPS:-2000}"
   local eval_every="${EVAL_EVERY:-250}"

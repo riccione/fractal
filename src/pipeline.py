@@ -35,10 +35,13 @@ from src.cache import generate_with_cache
 from src.diffusion import DiffusionConfig, MaskedDiffusionLM
 from src.fractal import FractalConfig, FractalHierarchy
 from src.fsm import FSM, FSMConfig, FSMReservoir, ReservoirConfig
+from src.local_gpt import LocalConfig, LocalGPT
+from src.local_ssm import LocalSSM, LocalSSMConfig
 from src.lowrank import LowRankConfig, LowRankGPT
 from src.mod import MoD, MoDConfig
 from src.mor import MoR, MoRConfig
 from src.nca import NCA, NCAConfig
+from src.optim import build_muon_optimizers
 from src.patch_model import BytePatchLM, PatchConfig
 from src.recursive import RecursiveConfig, RecursiveGPT
 from src.runtime import (
@@ -55,6 +58,7 @@ from src.tokenizer import (
     tokenizer_payload,
     train_bpe_cached,
 )
+from src.value_residual import ValueResidualConfig, ValueResidualGPT
 from src.vsa import VSA, VSAConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -270,6 +274,12 @@ def build_model(arch: str, config: dict[str, Any]) -> nn.Module:
         return LowRankGPT(LowRankConfig(**config))
     if arch == "mod":
         return MoD(MoDConfig(**config))
+    if arch == "local":
+        return LocalGPT(LocalConfig(**config))
+    if arch == "local-ssm":
+        return LocalSSM(LocalSSMConfig(**config))
+    if arch == "value-residual":
+        return ValueResidualGPT(ValueResidualConfig(**config))
     if arch == "byte-patch":
         return BytePatchLM(PatchConfig(**config))
     if arch == "mdlm":
@@ -478,6 +488,75 @@ def build_parser() -> argparse.ArgumentParser:
         help="route the first layer too instead of keeping it dense",
     )
     parser.add_argument(
+        "--local-mode",
+        choices=("none", "conv", "bigram", "both"),
+        default="bigram",
+        help="local feature branch for --arch local",
+    )
+    parser.add_argument(
+        "--local-history",
+        type=int,
+        default=1,
+        help="number of previous tokens to embed for --arch local",
+    )
+    parser.add_argument(
+        "--local-conv-kernel",
+        type=int,
+        default=3,
+        help="causal depthwise convolution kernel for --arch local",
+    )
+    parser.add_argument(
+        "--local-bigram-bias",
+        action="store_true",
+        help="add a learned previous-token logit bias for --arch local",
+    )
+    parser.add_argument(
+        "--local-no-attention",
+        action="store_true",
+        help="drop the attention branch from --arch local",
+    )
+    parser.add_argument(
+        "--local-ssm-kind",
+        choices=("lru", "gla"),
+        default="lru",
+        help="recurrent block kind for --arch local-ssm",
+    )
+    parser.add_argument(
+        "--nca-history",
+        type=int,
+        default=0,
+        help="previous-token embeddings for --arch nca",
+    )
+    parser.add_argument(
+        "--value-residual-mode",
+        choices=("residual", "shared"),
+        default="residual",
+        help="value mixing mode for --arch value-residual",
+    )
+    parser.add_argument(
+        "--optimizer",
+        choices=("adamw", "muon"),
+        default="adamw",
+        help="optimizer; muon uses orthogonalized momentum on hidden matrices",
+    )
+    parser.add_argument(
+        "--muon-lr",
+        type=float,
+        default=0.01,
+        help="learning rate for the Muon parameter group",
+    )
+    parser.add_argument(
+        "--muon-nesterov",
+        action="store_true",
+        help="use Nesterov momentum in Muon",
+    )
+    parser.add_argument(
+        "--muon-ns-steps",
+        type=int,
+        default=5,
+        help="Newton-Schulz iterations for Muon",
+    )
+    parser.add_argument(
         "--arch",
         choices=(
             "gpt",
@@ -495,6 +574,9 @@ def build_parser() -> argparse.ArgumentParser:
             "mor",
             "lowrank",
             "mod",
+            "local",
+            "local-ssm",
+            "value-residual",
         ),
         default="gpt",
         help="model architecture; gpt is the baseline",
@@ -678,6 +760,16 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--lowrank-rank must be smaller than --n-embd")
     if not 0.0 < args.mod_capacity <= 1.0:
         raise SystemExit("--mod-capacity must be in (0, 1]")
+    if args.local_history < 1:
+        raise SystemExit("--local-history must be positive")
+    if args.local_conv_kernel < 2:
+        raise SystemExit("--local-conv-kernel must be at least 2")
+    if args.nca_history < 0:
+        raise SystemExit("--nca-history must be non-negative")
+    if args.muon_lr <= 0.0:
+        raise SystemExit("--muon-lr must be positive")
+    if args.muon_ns_steps < 1:
+        raise SystemExit("--muon-ns-steps must be positive")
     if args.arch == "mor" and args.data_unit != "tokens":
         raise SystemExit("--arch mor does not support --data-unit bags")
     if not 0.0 <= args.bag_ratio <= 1.0:
@@ -861,6 +953,42 @@ def run(args: argparse.Namespace) -> None:
             first_layer_dense=not args.mod_all_layers,
         )
         model = MoD(config)
+    elif args.arch == "local":
+        config = LocalConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            local_mode=args.local_mode,
+            conv_kernel=args.local_conv_kernel,
+            bigram_bias=args.local_bigram_bias,
+            history=args.local_history,
+            use_attention=not args.local_no_attention,
+        )
+        model = LocalGPT(config)
+    elif args.arch == "local-ssm":
+        config = LocalSSMConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_embd=args.n_embd,
+            expand=args.ssm_expand,
+            chunk_size=args.ssm_chunk_size,
+            kind=args.local_ssm_kind,
+            history=args.local_history,
+        )
+        model = LocalSSM(config)
+    elif args.arch == "value-residual":
+        config = ValueResidualConfig(
+            vocab_size=tokenizer.vocab_size,
+            block_size=args.block_size,
+            n_layer=args.n_layer,
+            n_head=args.n_head,
+            n_embd=args.n_embd,
+            mode=args.value_residual_mode,
+        )
+        model = ValueResidualGPT(config)
     elif args.arch == "fractal":
         config = FractalConfig(
             vocab_size=tokenizer.vocab_size,
@@ -890,6 +1018,7 @@ def run(args: argparse.Namespace) -> None:
             n_embd=args.n_embd,
             n_steps=args.nca_steps,
             kernel_size=args.nca_kernel,
+            history=args.nca_history,
         )
         model = NCA(config)
     elif args.arch == "byte-patch":
@@ -954,20 +1083,33 @@ def run(args: argparse.Namespace) -> None:
     trainable_parameters = [
         parameter for parameter in model.parameters() if parameter.requires_grad
     ]
-    decay_parameters = [
-        parameter for parameter in trainable_parameters if parameter.dim() >= 2
-    ]
-    no_decay_parameters = [
-        parameter for parameter in trainable_parameters if parameter.dim() < 2
-    ]
-    optimizer = torch.optim.AdamW(
-        [
-            {"params": decay_parameters, "weight_decay": 0.01},
-            {"params": no_decay_parameters, "weight_decay": 0.0},
-        ],
-        lr=args.learning_rate,
-        betas=(0.9, 0.95),
-    )
+    if args.optimizer == "muon":
+        optimizers = build_muon_optimizers(
+            model,
+            lr=args.muon_lr,
+            adam_lr=args.learning_rate,
+            momentum=0.95,
+            weight_decay=0.01,
+            nesterov=args.muon_nesterov,
+            ns_steps=args.muon_ns_steps,
+        )
+    else:
+        decay_parameters = [
+            parameter for parameter in trainable_parameters if parameter.dim() >= 2
+        ]
+        no_decay_parameters = [
+            parameter for parameter in trainable_parameters if parameter.dim() < 2
+        ]
+        optimizers = [
+            torch.optim.AdamW(
+                [
+                    {"params": decay_parameters, "weight_decay": 0.01},
+                    {"params": no_decay_parameters, "weight_decay": 0.0},
+                ],
+                lr=args.learning_rate,
+                betas=(0.9, 0.95),
+            )
+        ]
 
     train_eval_batches = make_eval_batches(
         train_data, args.batch, config.block_size, args.eval_batches, args.seed + 1
@@ -1166,14 +1308,16 @@ def run(args: argparse.Namespace) -> None:
         if not torch.isfinite(loss):
             raise RuntimeError(f"non-finite loss at step {step}: {loss.item()}")
 
-        optimizer.zero_grad(set_to_none=True)
+        for optimizer in optimizers:
+            optimizer.zero_grad(set_to_none=True)
         loss.backward()
         gradient_norm = torch.nn.utils.clip_grad_norm_(trainable_parameters, 1.0)
         if not torch.isfinite(gradient_norm):
             raise RuntimeError(
                 f"non-finite gradient norm at step {step}: {gradient_norm.item()}"
             )
-        optimizer.step()
+        for optimizer in optimizers:
+            optimizer.step()
 
         if step > 0 and step % 50 == 0:
             print(

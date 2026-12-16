@@ -1,0 +1,213 @@
+{
+  "all_passed": true,
+  "comparisons": [
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 5.960464477539063e-08,
+      "max_rel": 7.241844286909327e-05,
+      "mean_abs": 3.6202749686964353e-09,
+      "name": "gpt manual vs sdpa logits",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 5.960464477539063e-08,
+      "max_rel": 4.827228622161783e-05,
+      "mean_abs": 4.3319547948783566e-09,
+      "name": "fsm quadratic vs chunkwise logits (chunk=1)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 7.450580596923828e-08,
+      "max_rel": 0.0001456653990317136,
+      "mean_abs": 4.26992485813571e-09,
+      "name": "fsm quadratic vs chunkwise logits (chunk=4)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 5.960464477539063e-08,
+      "max_rel": 5.0281269068364054e-05,
+      "mean_abs": 4.087551630505004e-09,
+      "name": "fsm quadratic vs chunkwise logits (chunk=8)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 5.960464477539063e-08,
+      "max_rel": 0.0001456653990317136,
+      "mean_abs": 4.332616931890243e-09,
+      "name": "fsm quadratic vs chunkwise logits (chunk=full)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 2.5033950805664062e-06,
+      "max_rel": 0.00011932494817301631,
+      "mean_abs": 1.0297436858763831e-07,
+      "name": "fsm-r matmul vs scan logits (chunk=1)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 1.3113021850585938e-06,
+      "max_rel": 0.00016949565906543285,
+      "mean_abs": 9.39280937473086e-08,
+      "name": "fsm-r matmul vs scan logits (chunk=4)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 1.1920928955078125e-06,
+      "max_rel": 0.00013017267338000238,
+      "mean_abs": 7.274702795712074e-08,
+      "name": "fsm-r matmul vs scan logits (chunk=8)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "mean_abs": 0.0,
+      "name": "fsm-r matmul vs scan logits (chunk=full)",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 8.940696716308594e-08,
+      "max_rel": 6.121596379671246e-05,
+      "mean_abs": 7.593457418408889e-09,
+      "name": "gpt cached vs full-forward logits",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 8.940696716308594e-08,
+      "max_rel": 8.151065412675962e-05,
+      "mean_abs": 7.779668464991119e-09,
+      "name": "fsm cached vs full-forward logits",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    },
+    {
+      "argmax_match": 1.0,
+      "atol": 1e-05,
+      "max_abs": 5.960464477539063e-08,
+      "max_rel": 6.62829916109331e-05,
+      "mean_abs": 7.898773191072905e-09,
+      "name": "hybrid cached vs full-forward logits",
+      "passed": true,
+      "rtol": 0.0001,
+      "shape": [
+        2,
+        32,
+        29
+      ]
+    }
+  ],
+  "config": {
+    "block_size": 64,
+    "fsm_decay_max": 0.99,
+    "fsm_decay_min": 0.5,
+    "fsm_scales": 3,
+    "n_embd": 16,
+    "n_head": 2,
+    "n_layer": 2,
+    "reservoir_feature_dim": 8,
+    "reservoir_seed": 1337
+  },
+  "data": {
+    "batch": 2,
+    "chars": 266,
+    "seq_len": 32,
+    "source": "builtin",
+    "vocab_size": 29
+  },
+  "device": "cpu",
+  "dtype": "float32",
+  "elapsed_s": 2.2270574639996994,
+  "schema_version": 1,
+  "seed": 1337,
+  "timestamp": "2026-12-16T09:01:16+01:00",
+  "tolerances": {
+    "atol": 1e-05,
+    "rtol": 0.0001
+  }
+}

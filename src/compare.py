@@ -268,6 +268,159 @@ VARIANTS: dict[str, dict[str, Any]] = {
         "arch": "mod",
         "extra": ["--mod-capacity", "0.5", "--mod-all-layers"],
     },
+    "value-residual": {
+        "arch": "value-residual",
+        "extra": ["--value-residual-mode", "residual"],
+    },
+    "local-conv5": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "conv",
+            "--local-conv-kernel",
+            "5",
+        ],
+    },
+    "local-bigram": {
+        "arch": "local",
+        "extra": ["--local-mode", "bigram", "--local-history", "1"],
+    },
+    "local-hist3": {
+        "arch": "local",
+        "extra": ["--local-mode", "bigram", "--local-history", "3"],
+    },
+    "local-both": {
+        "arch": "local",
+        "extra": ["--local-mode", "both", "--local-history", "1"],
+    },
+    "adam-1e3": {
+        "arch": "gpt",
+        "extra": ["--gpt-attn", "sdpa", "--learning-rate", "1e-3"],
+    },
+    "local-hist3-adam1e3": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-gpt": {
+        "arch": "gpt",
+        "extra": [
+            "--gpt-attn",
+            "sdpa",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-local-hist3": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "local-noattn": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--local-no-attention",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-local-noattn": {
+        "arch": "local",
+        "extra": [
+            "--local-mode",
+            "bigram",
+            "--local-history",
+            "3",
+            "--local-no-attention",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "local-lru-hist3": {
+        "arch": "local-ssm",
+        "extra": [
+            "--local-ssm-kind",
+            "lru",
+            "--local-history",
+            "3",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "local-gla-hist3": {
+        "arch": "local-ssm",
+        "extra": [
+            "--local-ssm-kind",
+            "gla",
+            "--local-history",
+            "3",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "nca-hist3": {
+        "arch": "nca",
+        "extra": ["--nca-history", "3", "--learning-rate", "1e-3"],
+    },
+    "muon-nca": {
+        "arch": "nca",
+        "extra": [
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
+    "muon-fsm-la": {
+        "arch": "fsm-la",
+        "extra": [
+            "--fsm-attn",
+            "chunkwise",
+            "--fsm-chunk-size",
+            "64",
+            "--optimizer",
+            "muon",
+            "--muon-lr",
+            "0.01",
+            "--muon-nesterov",
+            "--learning-rate",
+            "1e-3",
+        ],
+    },
 }
 
 
@@ -754,6 +907,7 @@ def run(args: argparse.Namespace) -> None:
             runs.append(
                 {
                     "variant": variant,
+                    "variant_args": spec["extra"],
                     "seed": seed,
                     "arch": evaluation.get("arch"),
                     "device": evaluation.get("device"),

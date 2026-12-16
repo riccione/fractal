@@ -80,6 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
             "mor",
             "lowrank",
             "mod",
+            "local",
+            "local-ssm",
+            "value-residual",
         ),
         default="gpt",
         help="architecture used when no checkpoint is given",
@@ -125,6 +128,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lowrank-rank", type=int, default=16)
     parser.add_argument("--mod-capacity", type=float, default=0.5)
     parser.add_argument("--mod-all-layers", action="store_true")
+    parser.add_argument(
+        "--local-mode",
+        choices=("none", "conv", "bigram", "both"),
+        default="bigram",
+    )
+    parser.add_argument("--local-history", type=int, default=1)
+    parser.add_argument("--local-conv-kernel", type=int, default=3)
+    parser.add_argument("--local-bigram-bias", action="store_true")
+    parser.add_argument("--local-no-attention", action="store_true")
+    parser.add_argument(
+        "--local-ssm-kind", choices=("lru", "gla"), default="lru"
+    )
+    parser.add_argument("--nca-history", type=int, default=0)
+    parser.add_argument(
+        "--value-residual-mode",
+        choices=("residual", "shared"),
+        default="residual",
+    )
     parser.add_argument("--diffusion-mask-min", type=float, default=0.05)
     parser.add_argument("--diffusion-mask-max", type=float, default=1.0)
     parser.add_argument("--diffusion-sampling-steps", type=int, default=32)
@@ -276,6 +297,7 @@ def run(args: argparse.Namespace) -> None:
                 "n_embd": args.n_embd,
                 "n_steps": args.nca_steps,
                 "kernel_size": args.nca_kernel,
+                "history": args.nca_history,
             }
         elif arch == "byte-patch":
             config_dict = {
@@ -313,6 +335,39 @@ def run(args: argparse.Namespace) -> None:
                 "n_embd": args.n_embd,
                 "capacity": args.mod_capacity,
                 "first_layer_dense": not args.mod_all_layers,
+            }
+        elif arch == "local":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "local_mode": args.local_mode,
+                "conv_kernel": args.local_conv_kernel,
+                "bigram_bias": args.local_bigram_bias,
+                "history": args.local_history,
+                "use_attention": not args.local_no_attention,
+            }
+        elif arch == "local-ssm":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_embd": args.n_embd,
+                "expand": args.ssm_expand,
+                "chunk_size": args.ssm_chunk_size,
+                "kind": args.local_ssm_kind,
+                "history": args.local_history,
+            }
+        elif arch == "value-residual":
+            config_dict = {
+                "vocab_size": args.vocab_size,
+                "block_size": args.block_size,
+                "n_layer": args.n_layer,
+                "n_head": args.n_head,
+                "n_embd": args.n_embd,
+                "mode": args.value_residual_mode,
             }
         elif arch == "mdlm":
             config_dict = {
