@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Provision one EC2 instance, run the full comparison matrix, download results,
-# and destroy the instance unless --keep is set.
+# Provision one EC2 instance, run an experiment suite, download results, and
+# destroy the instance unless --keep is set.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,11 +8,16 @@ TF_DIR="$ROOT/infra/terraform"
 RUN_REMOTE="$ROOT/infra/run_remote.sh"
 
 PROFILE=""
+EXPERIMENT="matrix"
 BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null || true)"
 BRANCH="${BRANCH:-main}"
-VARIANTS="gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r \
-lru gla mdlm recursive mor lowrank mod local-hist3 muon-local-hist3 \
-local-noattn muon-local-noattn fractal vsa nca"
+VARIANTS="gpt-sdpa gpt-2l gpt-3l \
+fsm-la-chunk fsm-la-k1 gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r \
+lru gla recursive-2x2 recursive-1x4 fractal vsa nca mdlm \
+mor-2 mor-4 lowrank-r32 lowrank-r16 mod-c33 mod-c50 \
+value-residual local-conv5 local-bigram local-hist3 local-both \
+local-hist3-adam1e3 local-noattn local-lru-hist3 local-gla-hist3 nca-hist3 \
+adam-1e3 muon-gpt muon-local-hist3 muon-local-noattn muon-nca muon-fsm-la"
 SEEDS="1337 1338 1339"
 THREADS=""
 STORIES="2000"
@@ -30,8 +35,12 @@ DATA_UNIT="tokens"
 BAG_SIZE="4"
 BAG_RATIO="0.3"
 BAG_WEIGHT="uniform"
+RESEARCH_VARIANTS="all"
+PRIOR_ORDER="4"
+PRIOR_DISCOUNT="0.75"
+PRIOR_SMOOTHING="0.1"
 RESULTS_DIR=""
-MAX_WAIT="21600"
+MAX_WAIT="43200"
 POLL="30"
 KEEP=0
 DRY_RUN=0
@@ -42,14 +51,21 @@ usage() {
   cat <<'EOF'
 Usage: ./infra/run_matrix.sh --profile cpu|gpu [options]
 
-Applies Terraform, runs `--experiment matrix` on the instance, downloads the
-results into infra/results/, and destroys the instance unless --keep is set.
+Applies Terraform, runs the selected experiment suite on the instance,
+downloads results into infra/results/, and destroys the instance unless
+--keep is set.
 
 Options:
   --profile cpu|gpu       Required.
+  --experiment NAME       all | phase1 | k_sweep | data | matrix | research | smoke
+                          (default: matrix; use all to run every suite).
   --branch NAME           Git branch on the instance
                           (default: the current local branch).
-  --variants "a b c"      Variants to compare.
+  --variants "a b c"      Matrix variants (default: curated full set).
+  --research-variants LIST Research-suite variants, or 'all' (default: all).
+  --prior-order N         N-gram prior order for research (default: 4).
+  --prior-discount F      N-gram prior discount (default: 0.75).
+  --prior-smoothing F     N-gram prior smoothing (default: 0.1).
   --seeds "1337 ..."      Seed list (default: 1337 1338 1339).
   --threads N             CPU threads (default: 8 on CPU, 4 on GPU).
   --stories N             Training stories (default: 2000).
@@ -70,7 +86,7 @@ Options:
   --results-dir DIR       Local result root (default: infra/results).
   --repo-url URL          Git clone URL. Defaults to origin.
   --git-ssh-key PATH      SSH private key for a private SSH repo.
-  --max-wait SECONDS      Maximum wait for the remote run (default: 21600).
+  --max-wait SECONDS      Maximum wait for the remote run (default: 43200).
   --poll SECONDS          Poll interval (default: 30).
   --keep                  Leave the instance running after the run.
   --dry-run               Print the commands without applying or running.
@@ -85,8 +101,13 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --profile) PROFILE="$2"; shift 2 ;;
+    --experiment) EXPERIMENT="$2"; shift 2 ;;
     --branch) BRANCH="$2"; shift 2 ;;
     --variants) VARIANTS="$2"; shift 2 ;;
+    --research-variants) RESEARCH_VARIANTS="$2"; shift 2 ;;
+    --prior-order) PRIOR_ORDER="$2"; shift 2 ;;
+    --prior-discount) PRIOR_DISCOUNT="$2"; shift 2 ;;
+    --prior-smoothing) PRIOR_SMOOTHING="$2"; shift 2 ;;
     --seeds) SEEDS="$2"; shift 2 ;;
     --threads) THREADS="$2"; shift 2 ;;
     --stories) STORIES="$2"; shift 2 ;;
@@ -119,6 +140,11 @@ done
 case "$PROFILE" in
   cpu|gpu) ;;
   *) echo "--profile cpu|gpu is required" >&2; usage; exit 2 ;;
+esac
+
+case "$EXPERIMENT" in
+  all|phase1|k_sweep|data|matrix|research|smoke) ;;
+  *) echo "invalid --experiment: $EXPERIMENT" >&2; exit 2 ;;
 esac
 
 case "$TOKENIZER" in
@@ -163,11 +189,15 @@ fi
 
 RUN_ARGS=(
   --profile "$PROFILE"
-  --experiment matrix
+  --experiment "$EXPERIMENT"
   --branch "$BRANCH"
   --threads "$THREADS"
   --seeds "$SEEDS"
   --variants "$VARIANTS"
+  --research-variants "$RESEARCH_VARIANTS"
+  --prior-order "$PRIOR_ORDER"
+  --prior-discount "$PRIOR_DISCOUNT"
+  --prior-smoothing "$PRIOR_SMOOTHING"
   --stories "$STORIES"
   --steps "$STEPS"
   --eval-every "$EVAL_EVERY"
@@ -240,8 +270,13 @@ terraform -chdir="$TF_DIR" apply \
 APPLIED=1
 
 echo
-echo "Running matrix: $VARIANTS"
+echo "Running experiment: $EXPERIMENT"
+if [ "$EXPERIMENT" = "matrix" ]; then
+  echo "Variants: $VARIANTS"
+elif [ "$EXPERIMENT" = "research" ]; then
+  echo "Research variants: $RESEARCH_VARIANTS"
+fi
 "$RUN_REMOTE" "${RUN_ARGS[@]}"
 
 echo
-echo "Matrix complete."
+echo "Experiment complete."

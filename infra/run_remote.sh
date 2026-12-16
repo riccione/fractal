@@ -32,8 +32,12 @@ DATA_UNIT="tokens"
 BAG_SIZE="4"
 BAG_RATIO="0.3"
 BAG_WEIGHT="uniform"
+RESEARCH_VARIANTS="all"
+PRIOR_ORDER="4"
+PRIOR_DISCOUNT="0.75"
+PRIOR_SMOOTHING="0.1"
 DESTROY=0
-MAX_WAIT="${MAX_WAIT:-14400}"
+MAX_WAIT="${MAX_WAIT:-43200}"
 POLL="${POLL:-20}"
 NETRC_LOCAL=""
 
@@ -53,7 +57,7 @@ infrastructure; pass --destroy to tear it down after downloading results.
 
 Options:
   --profile cpu|gpu       Required. Selects the result label.
-  --experiment NAME       all | phase1 | k_sweep | data | matrix | smoke
+  --experiment NAME       all | phase1 | k_sweep | data | matrix | research | smoke
                           (default: all)
   --branch NAME           Git branch on the instance (default: main)
   --repo-url URL          Git clone URL. Defaults to origin, converted to HTTPS.
@@ -61,14 +65,18 @@ Options:
   --git-ssh-key PATH      SSH private key for a private SSH repo.
   --threads N             CPU threads passed to experiments (0 = auto).
   --seeds "1337 ..."      Seed list (default: 1337).
-  --variants "a b c"      Matrix variants (default: the radical comparison set).
-  --stories N             Training stories for the matrix (default: 2000).
-  --steps N               Training steps for the matrix (default: 2000).
-  --eval-every N          Eval interval for the matrix (default: 250).
-  --batch N               Batch size for the matrix (default: 16).
-  --block-size N          Context length for the matrix (default: 128).
-  --test-stories N        Held-out test stories for the matrix (default: 500).
-  --eval-batches N        Eval batches per split for the matrix (default: 20).
+  --variants "a b c"      Matrix variants (default: the curated full set).
+  --research-variants LIST Research-suite variants, or 'all' (default: all).
+  --prior-order N         N-gram prior order for the research suite (default: 4).
+  --prior-discount F      N-gram prior discount (default: 0.75).
+  --prior-smoothing F     N-gram prior smoothing (default: 0.1).
+  --stories N             Training stories for matrix/research (default: 2000).
+  --steps N               Training steps for matrix/research (default: 2000).
+  --eval-every N          Eval interval for matrix/research (default: 250).
+  --batch N               Batch size for matrix/research (default: 16).
+  --block-size N          Context length for matrix/research (default: 128).
+  --test-stories N        Held-out test stories for matrix/research (default: 500).
+  --eval-batches N        Eval batches per split for matrix/research (default: 20).
   --tokenizer char|unicode|bpe|byte  Tokenizer for training (default: char).
   --bpe-vocab-size N      BPE target vocabulary size (default: 16384).
   --bpe-min-frequency N   BPE minimum merge frequency (default: 1).
@@ -78,7 +86,7 @@ Options:
   --bag-ratio R           Superposition fraction (default: 0.3).
   --bag-weight NAME       uniform or power (default: uniform).
   --results-dir DIR       Local result root (default: infra/results).
-  --max-wait SECONDS      Maximum wait for the remote run (default: 14400).
+  --max-wait SECONDS      Maximum wait for the remote run (default: 43200).
   --poll SECONDS          Poll interval (default: 20).
   --destroy               Run terraform destroy after downloading results.
 EOF
@@ -110,6 +118,10 @@ while [ $# -gt 0 ]; do
     --bag-size) BAG_SIZE="$2"; shift 2 ;;
     --bag-ratio) BAG_RATIO="$2"; shift 2 ;;
     --bag-weight) BAG_WEIGHT="$2"; shift 2 ;;
+    --research-variants) RESEARCH_VARIANTS="$2"; shift 2 ;;
+    --prior-order) PRIOR_ORDER="$2"; shift 2 ;;
+    --prior-discount) PRIOR_DISCOUNT="$2"; shift 2 ;;
+    --prior-smoothing) PRIOR_SMOOTHING="$2"; shift 2 ;;
     --results-dir) RESULTS_ROOT="$2"; shift 2 ;;
     --max-wait) MAX_WAIT="$2"; shift 2 ;;
     --poll) POLL="$2"; shift 2 ;;
@@ -125,7 +137,7 @@ case "$PROFILE" in
 esac
 
 case "$EXPERIMENT" in
-  all|phase1|k_sweep|data|matrix|smoke) ;;
+  all|phase1|k_sweep|data|matrix|research|smoke) ;;
   *) echo "invalid --experiment: $EXPERIMENT" >&2; exit 2 ;;
 esac
 
@@ -263,6 +275,10 @@ KEY_REMOTE=""
   printf 'BAG_SIZE=%q\n' "$BAG_SIZE"
   printf 'BAG_RATIO=%q\n' "$BAG_RATIO"
   printf 'BAG_WEIGHT=%q\n' "$BAG_WEIGHT"
+  printf 'RESEARCH_VARIANTS=%q\n' "$RESEARCH_VARIANTS"
+  printf 'PRIOR_ORDER=%q\n' "$PRIOR_ORDER"
+  printf 'PRIOR_DISCOUNT=%q\n' "$PRIOR_DISCOUNT"
+  printf 'PRIOR_SMOOTHING=%q\n' "$PRIOR_SMOOTHING"
 } > "$ENV_FILE"
 
 if [ -n "$CUDA_INDEX" ]; then

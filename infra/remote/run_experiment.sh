@@ -43,6 +43,10 @@ fi
 : "${BAG_SIZE:=4}"
 : "${BAG_RATIO:=0.3}"
 : "${BAG_WEIGHT:=uniform}"
+: "${RESEARCH_VARIANTS:=all}"
+: "${PRIOR_ORDER:=4}"
+: "${PRIOR_DISCOUNT:=0.75}"
+: "${PRIOR_SMOOTHING:=0.1}"
 
 TOKENIZER_ARGS=(--tokenizer "$TOKENIZER")
 if [ "$TOKENIZER" = "bpe" ]; then
@@ -246,10 +250,59 @@ PY
   done
 }
 
+run_probes() {
+  local name=$1
+  local seed=$2
+  "$PYTHON" -m src.probes \
+    --checkpoint "$OUT/checkpoints/$name.pt" \
+    --seed "$seed" --device auto --threads "$THREADS" --json \
+    > "$OUT/reports/${name}_probes.json" \
+    2> "$OUT/logs/${name}_probes.log"
+}
+
+run_research() {
+  local variants="${RESEARCH_VARIANTS:-all}"
+  local prior_order="${PRIOR_ORDER:-4}"
+  local prior_discount="${PRIOR_DISCOUNT:-0.75}"
+  local prior_smoothing="${PRIOR_SMOOTHING:-0.1}"
+  local stories="${STORIES:-2000}"
+  local steps="${STEPS:-2000}"
+  local eval_every="${EVAL_EVERY:-250}"
+  local batch="${BATCH:-16}"
+  local block_size="${BLOCK_SIZE:-128}"
+  local test_stories="${TEST_STORIES:-500}"
+  local eval_batches="${EVAL_BATCHES:-20}"
+
+  if [ "$TOKENIZER" != "char" ] || [ "$DATA_UNIT" != "tokens" ]; then
+    echo "warning: research suite always uses the char tokenizer and token unit" >&2
+  fi
+  PYTHONPATH="$PWD" "$PYTHON" scripts/research_cheaper.py \
+    --variants $variants \
+    --seeds $SEEDS \
+    --stories "$stories" \
+    --steps "$steps" \
+    --eval-every "$eval_every" \
+    --batch "$batch" \
+    --block-size "$block_size" \
+    --eval-batches "$eval_batches" \
+    --test-stories "$test_stories" \
+    --prior-order "$prior_order" \
+    --prior-discount "$prior_discount" \
+    --prior-smoothing "$prior_smoothing" \
+    --device auto \
+    --threads "$THREADS" \
+    --report-dir "$OUT/reports" \
+    2>&1 | tee "$OUT/logs/research.log"
+}
+
 run_matrix() {
-  local variants="${VARIANTS:-gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 \
-fsm-r lru gla mdlm recursive mor lowrank mod local-hist3 muon-local-hist3 \
-local-noattn muon-local-noattn fractal vsa nca}"
+  local variants="${VARIANTS:-gpt-sdpa gpt-2l gpt-3l \
+fsm-la-chunk fsm-la-k1 gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r \
+lru gla recursive-2x2 recursive-1x4 fractal vsa nca mdlm \
+mor-2 mor-4 lowrank-r32 lowrank-r16 mod-c33 mod-c50 \
+value-residual local-conv5 local-bigram local-hist3 local-both \
+local-hist3-adam1e3 local-noattn local-lru-hist3 local-gla-hist3 nca-hist3 \
+adam-1e3 muon-gpt muon-local-hist3 muon-local-noattn muon-nca muon-fsm-la}"
   local stories="${STORIES:-2000}"
   local steps="${STEPS:-2000}"
   local eval_every="${EVAL_EVERY:-250}"
@@ -276,6 +329,14 @@ local-noattn muon-local-noattn fractal vsa nca}"
     --checkpoint-dir "$OUT/checkpoints" \
     --report-dir "$OUT/reports" \
     --log-dir "$OUT/logs"
+
+  local variant seed
+  for variant in $variants; do
+    for seed in $SEEDS; do
+      run_probes "${variant}_s${seed}" "$seed" \
+        || echo "warning: probes failed for ${variant}_s${seed}" >&2
+    done
+  done
 }
 
 run_smoke() {
@@ -288,6 +349,13 @@ run_smoke() {
     run_eval "$name" "$seed" 100 20
     run_bench "$name"
   done
+  PYTHONPATH="$PWD" "$PYTHON" scripts/verify_research.py \
+    2>&1 | tee "$OUT/logs/verify_research.log"
+  PYTHONPATH="$PWD" "$PYTHON" scripts/smoke_models.py \
+    2>&1 | tee "$OUT/logs/smoke_models.log"
+  "$PYTHON" -m src.parity \
+    --report-dir "$OUT/reports" \
+    2>&1 | tee "$OUT/logs/parity.log"
 }
 
 case "$EXPERIMENT" in
@@ -306,10 +374,16 @@ case "$EXPERIMENT" in
   matrix)
     run_matrix
     ;;
+  research)
+    run_research
+    ;;
   all)
+    run_smoke
     run_phase1
     run_k_sweep
     run_data
+    run_matrix
+    run_research
     ;;
   *)
     echo "unknown EXPERIMENT: $EXPERIMENT" >&2
@@ -343,6 +417,10 @@ esac
   echo "bag_size=$BAG_SIZE"
   echo "bag_ratio=$BAG_RATIO"
   echo "bag_weight=$BAG_WEIGHT"
+  echo "research_variants=$RESEARCH_VARIANTS"
+  echo "prior_order=$PRIOR_ORDER"
+  echo "prior_discount=$PRIOR_DISCOUNT"
+  echo "prior_smoothing=$PRIOR_SMOOTHING"
 } > "$OUT/manifest.txt"
 
 echo "experiment complete: $EXPERIMENT"
