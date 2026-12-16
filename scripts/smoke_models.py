@@ -99,7 +99,13 @@ def configs() -> dict[str, dict[str, Any]]:
             "readout_hidden": 16,
             "chunk_size": 8,
         },
-        "nca": {**BASE, "n_embd": 16, "n_steps": 3, "kernel_size": 3},
+        "nca": {
+            **BASE,
+            "n_embd": 16,
+            "n_steps": 3,
+            "kernel_size": 3,
+            "history": 2,
+        },
         "mdlm": {
             **BASE,
             "n_layer": 2,
@@ -149,6 +155,16 @@ def configs() -> dict[str, dict[str, Any]]:
             "local_mode": "both",
             "conv_kernel": 3,
             "bigram_bias": True,
+            "history": 2,
+        },
+        "local-ssm": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 2,
+            "n_embd": 16,
+            "expand": 2,
+            "chunk_size": 8,
+            "kind": "lru",
             "history": 2,
         },
         "value-residual": {

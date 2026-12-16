@@ -12,6 +12,8 @@ import torch
 
 from src.compress import InterpolatedNGram
 from src.local_gpt import LocalConfig, LocalGPT
+from src.local_ssm import LocalSSM, LocalSSMConfig
+from src.nca import NCA, NCAConfig
 from src.optim import build_muon_optimizers, split_muon_parameters
 from src.pipeline import GPT, Config, build_model
 from src.prior import NgramPrior
@@ -65,6 +67,27 @@ def check_muon() -> None:
     assert torch.isfinite(muon_params[0]).all()
     assert not torch.equal(before, muon_params[0])
     assert torch.equal(model.wte.weight, model.lm_head.weight)
+    local = LocalGPT(
+        LocalConfig(
+            vocab_size=20,
+            block_size=32,
+            n_layer=2,
+            n_head=4,
+            n_embd=16,
+            local_mode="bigram",
+            history=3,
+            use_attention=False,
+        )
+    )
+    embedding_ids = {
+        id(parameter)
+        for module in local.modules()
+        if isinstance(module, torch.nn.Embedding)
+        for parameter in module.parameters()
+    }
+    local_muon, _ = split_muon_parameters(local)
+    assert local_muon
+    assert not embedding_ids.intersection(id(parameter) for parameter in local_muon)
     print(
         f"PASS muon       muon_params={len(muon_params)} "
         f"adamw_params={len(other_params)} loss={float(loss.detach()):.4f}"
@@ -119,9 +142,89 @@ def check_local() -> None:
         "history": 3,
     })
     assert restored.num_parameters() > 0
+    noattn = LocalGPT(
+        LocalConfig(
+            vocab_size=20,
+            block_size=32,
+            n_layer=2,
+            n_head=4,
+            n_embd=16,
+            local_mode="both",
+            conv_kernel=3,
+            history=3,
+            use_attention=False,
+        )
+    )
+    noattn_logits, noattn_loss = noattn(inputs, targets)
+    assert noattn_logits.shape == (2, 32, 20)
+    assert noattn_loss is not None
+    noattn_loss.backward()
+    assert not any(hasattr(block, "attn") for block in noattn.blocks)
+    check_causality("local-noa", noattn)
     print(
         f"PASS local      history={config.history} "
         f"params={model.num_parameters():,} loss={float(loss.detach()):.4f}"
+    )
+
+
+def check_non_transformers() -> None:
+    torch.manual_seed(0)
+    inputs = torch.randint(0, 20, (2, 32))
+    targets = torch.randint(0, 20, (2, 32))
+    for kind in ("lru", "gla"):
+        model = LocalSSM(
+            LocalSSMConfig(
+                vocab_size=20,
+                block_size=32,
+                n_layer=2,
+                n_embd=16,
+                expand=2,
+                chunk_size=8,
+                kind=kind,
+                history=3,
+            )
+        )
+        logits, loss = model(inputs, targets)
+        assert logits.shape == (2, 32, 20)
+        assert loss is not None
+        loss.backward()
+        check_causality(f"local-{kind}", model)
+        print(
+            f"PASS local-{kind:3s}  params={model.num_parameters():,} "
+            f"loss={float(loss.detach()):.4f}"
+        )
+    nca = NCA(
+        NCAConfig(
+            vocab_size=20,
+            block_size=32,
+            n_embd=16,
+            n_steps=3,
+            kernel_size=3,
+            history=3,
+        )
+    )
+    logits, loss = nca(inputs, targets)
+    assert logits.shape == (2, 32, 20)
+    assert loss is not None
+    loss.backward()
+    check_causality("nca-hist", nca)
+    restored = build_model(
+        "local-ssm",
+        {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 2,
+            "n_embd": 16,
+            "expand": 2,
+            "chunk_size": 8,
+            "kind": "gla",
+            "history": 2,
+        },
+    )
+    assert restored.num_parameters() > 0
+    print(
+        f"PASS nca-hist   params={nca.num_parameters():,} "
+        f"loss={float(loss.detach()):.4f}"
     )
 
 
@@ -179,6 +282,7 @@ def main() -> int:
     check_prior()
     check_muon()
     check_local()
+    check_non_transformers()
     check_value_residual()
     print("\nall research checks passed")
     return 0
