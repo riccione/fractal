@@ -1,0 +1,576 @@
+{
+  "ngram": {
+    "alpha": 0.1,
+    "count_entries": 54556,
+    "discount": 0.75,
+    "fit_and_table_s": 2.1046835959996315,
+    "order": 4,
+    "table_mb": 49.13602066040039,
+    "test_bpc": 1.9725278408121474,
+    "train_tokens": 186677,
+    "unique_contexts": 21136,
+    "val_bpc": 1.9834633576672591,
+    "vocab_size": 69
+  },
+  "runs": [
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.045587071999761974,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 6.147933163797648
+        },
+        {
+          "elapsed_s": 1.3816970769998989,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 4.6812728220623745,
+          "val_bpc_prior": 4.6812728220623745
+        },
+        {
+          "elapsed_s": 2.672368391999953,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 4.1516309916747085,
+          "val_bpc_prior": 4.1516309916747085
+        },
+        {
+          "elapsed_s": 3.9771012669998527,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.875261200699727,
+          "val_bpc_prior": 3.875261200699727
+        }
+      ],
+      "learning_rate": 0.0003,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.8474476160577114,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 3.8474476160577114,
+      "test_tokens": 84531,
+      "total_time_s": 4.076070052999967,
+      "train_time_s": 4.004995935002626,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 38352.09885173062,
+      "val_bpc": 3.8708353991624236,
+      "val_bpc_prior": 3.8708353991624236,
+      "val_tokens": 20973,
+      "variant": "gpt"
+    },
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.03435814799968284,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 6.147933163797648
+        },
+        {
+          "elapsed_s": 1.4867832159998216,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 3.9094550665165126,
+          "val_bpc_prior": 3.9094550665165126
+        },
+        {
+          "elapsed_s": 3.2816777959997125,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 3.6391167759003498,
+          "val_bpc_prior": 3.6391167759003498
+        },
+        {
+          "elapsed_s": 5.097864525999739,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.5416491169699302,
+          "val_bpc_prior": 3.5416491169699302
+        }
+      ],
+      "learning_rate": 0.001,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.508583938894228,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 3.508583938894228,
+      "test_tokens": 84531,
+      "total_time_s": 5.218382712999755,
+      "train_time_s": 5.124635586997101,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 29972.862927021408,
+      "val_bpc": 3.5378465117662934,
+      "val_bpc_prior": 3.5378465117662934,
+      "val_tokens": 20973,
+      "variant": "adam-1e3"
+    },
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.11592679699970176,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 2.033631419251074
+        },
+        {
+          "elapsed_s": 2.131675327999801,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 3.8844573882136033,
+          "val_bpc_prior": 2.370736848981726
+        },
+        {
+          "elapsed_s": 4.019000876000064,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 3.6177019089732747,
+          "val_bpc_prior": 2.4698228646567646
+        },
+        {
+          "elapsed_s": 5.4942240699997456,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.5220880166399757,
+          "val_bpc_prior": 2.4751063092773906
+        }
+      ],
+      "learning_rate": 0.001,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.480699084641694,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 2.4356568256328894,
+      "test_tokens": 84531,
+      "total_time_s": 5.675708573000065,
+      "train_time_s": 5.521768356001303,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 27817.17560336639,
+      "val_bpc": 3.5119233604225615,
+      "val_bpc_prior": 2.467957196860205,
+      "val_tokens": 20973,
+      "variant": "prior-distill-b05-adam1e3"
+    },
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.07776859599971431,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 2.033631419251074
+        },
+        {
+          "elapsed_s": 1.6153783629997633,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 3.8768591259054235,
+          "val_bpc_prior": 2.3666780928178945
+        },
+        {
+          "elapsed_s": 3.1355715289996624,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 3.6075576155017224,
+          "val_bpc_prior": 2.4665064544071167
+        },
+        {
+          "elapsed_s": 4.639300059999641,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.514472005722227,
+          "val_bpc_prior": 2.4788941239730535
+        }
+      ],
+      "learning_rate": 0.001,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.4702514825670803,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 2.4340565958596714,
+      "test_tokens": 84531,
+      "total_time_s": 4.824759109999832,
+      "train_time_s": 4.668967205001991,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 32898.06787150789,
+      "val_bpc": 3.505573210608224,
+      "val_bpc_prior": 2.468814530374756,
+      "val_tokens": 20973,
+      "variant": "prior-distill-b1-adam1e3"
+    },
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.07056087499995556,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 2.033631419251074
+        },
+        {
+          "elapsed_s": 2.021264552000048,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 3.8729192097533383,
+          "val_bpc_prior": 2.3600047532060553
+        },
+        {
+          "elapsed_s": 3.8889654079998763,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 3.56603694479288,
+          "val_bpc_prior": 2.454537596992561
+        },
+        {
+          "elapsed_s": 5.796755006999774,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.440844857026652,
+          "val_bpc_prior": 2.4817389921905657
+        }
+      ],
+      "learning_rate": 0.0003,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.378512565736901,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 2.4216003740091003,
+      "test_tokens": 84531,
+      "total_time_s": 5.998997155999859,
+      "train_time_s": 5.8348213499998565,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 26324.713437885082,
+      "val_bpc": 3.435654076658311,
+      "val_bpc_prior": 2.465640796932264,
+      "val_tokens": 20973,
+      "variant": "muon-prior-distill-b05"
+    },
+    {
+      "batch": 8,
+      "block_size": 128,
+      "history": [
+        {
+          "elapsed_s": 0.034728090000044176,
+          "step": 0,
+          "train_alpha": 0.0,
+          "val_bpc": 6.147933163797648,
+          "val_bpc_prior": 6.147933163797648
+        },
+        {
+          "elapsed_s": 1.933728045999942,
+          "step": 50,
+          "train_alpha": 0.0,
+          "val_bpc": 3.8740600738661013,
+          "val_bpc_prior": 3.8740600738661013
+        },
+        {
+          "elapsed_s": 3.807435327999883,
+          "step": 100,
+          "train_alpha": 0.0,
+          "val_bpc": 3.558395686821985,
+          "val_bpc_prior": 3.558395686821985
+        },
+        {
+          "elapsed_s": 5.609479545999875,
+          "step": 149,
+          "train_alpha": 0.0,
+          "val_bpc": 3.428313719533365,
+          "val_bpc_prior": 3.428313719533365
+        }
+      ],
+      "learning_rate": 0.0003,
+      "params": 212672,
+      "seed": 1337,
+      "steps": 150,
+      "test_bpc": 3.371063240404369,
+      "test_bpc_ema": null,
+      "test_bpc_prior": 3.371063240404369,
+      "test_tokens": 84531,
+      "total_time_s": 5.725954129000002,
+      "train_time_s": 5.648125492000872,
+      "train_tokens": 186677,
+      "train_tokens_per_s": 27194.863183818274,
+      "val_bpc": 3.4196460003090605,
+      "val_bpc_prior": 3.4196460003090605,
+      "val_tokens": 20973,
+      "variant": "muon-nest-lr01-adam1e3"
+    }
+  ],
+  "schema_version": 1,
+  "settings": {
+    "batch": 8,
+    "block_size": 128,
+    "device": "cpu",
+    "eval_batches": 5,
+    "eval_every": 50,
+    "learning_rate": 0.0003,
+    "n_embd": 64,
+    "n_head": 4,
+    "n_layer": 4,
+    "steps": 150,
+    "stories": 260,
+    "test_stories": 100,
+    "threads": 4
+  },
+  "summary": {
+    "adam-1e3": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.508583938894228,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 3.508583938894228,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 5.124635586997101,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 29972.862927021408,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.5378465117662934,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 3.5378465117662934,
+        "n": 1,
+        "std": 0.0
+      }
+    },
+    "gpt": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.8474476160577114,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 3.8474476160577114,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 4.004995935002626,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 38352.09885173062,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.8708353991624236,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 3.8708353991624236,
+        "n": 1,
+        "std": 0.0
+      }
+    },
+    "muon-nest-lr01-adam1e3": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.371063240404369,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 3.371063240404369,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 5.648125492000872,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 27194.863183818274,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.4196460003090605,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 3.4196460003090605,
+        "n": 1,
+        "std": 0.0
+      }
+    },
+    "muon-prior-distill-b05": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.378512565736901,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 2.4216003740091003,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 5.8348213499998565,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 26324.713437885082,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.435654076658311,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 2.465640796932264,
+        "n": 1,
+        "std": 0.0
+      }
+    },
+    "prior-distill-b05-adam1e3": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.480699084641694,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 2.4356568256328894,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 5.521768356001303,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 27817.17560336639,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.5119233604225615,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 2.467957196860205,
+        "n": 1,
+        "std": 0.0
+      }
+    },
+    "prior-distill-b1-adam1e3": {
+      "params": {
+        "mean": 212672.0,
+        "n": 1,
+        "std": 0.0
+      },
+      "seeds": [
+        1337
+      ],
+      "test_bpc": {
+        "mean": 3.4702514825670803,
+        "n": 1,
+        "std": 0.0
+      },
+      "test_bpc_prior": {
+        "mean": 2.4340565958596714,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_time_s": {
+        "mean": 4.668967205001991,
+        "n": 1,
+        "std": 0.0
+      },
+      "train_tokens_per_s": {
+        "mean": 32898.06787150789,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc": {
+        "mean": 3.505573210608224,
+        "n": 1,
+        "std": 0.0
+      },
+      "val_bpc_prior": {
+        "mean": 2.468814530374756,
+        "n": 1,
+        "std": 0.0
+      }
+    }
+  },
+  "timestamp": "2026-12-16T08:28:45+01:00"
+}
