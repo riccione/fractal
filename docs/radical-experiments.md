@@ -20,6 +20,7 @@ later.
 | E0 compression / n-gram baseline | `src/compress.py` | `python -m src.compress` | implemented |
 | E0b stronger reservoir | `src/vsa.py` | `--arch vsa` | implemented |
 | E1 pure recurrent / SSM | `src/ssm.py` | `--arch lru`, `--arch gla` | LRU + GLA implemented; DeltaNet pending |
+| E1b local recurrent / SSM | `src/local_ssm.py` | `--arch local-ssm` | implemented |
 | E2 masked diffusion LM | `src/diffusion.py` | `--arch mdlm` | implemented |
 | E3 recursive depth | `src/recursive.py` | `--arch recursive` | implemented |
 | E3b low-rank weights | `src/lowrank.py` | `--arch lowrank` | implemented |
@@ -41,6 +42,10 @@ The smoke test:
 uv run python scripts/smoke_models.py
 uv run python scripts/verify_radical.py
 ```
+
+The cheaper-and-smarter and non-transformer training screens are in
+[`docs/cheaper-smarter-research.md`](cheaper-smarter-research.md) and
+[`docs/non-transformer-research.md`](non-transformer-research.md).
 
 The first builds every architecture, runs one forward/backward pass, decodes
 three tokens, and round-trips a checkpoint. The second checks chunkwise SSM

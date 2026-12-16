@@ -18,21 +18,25 @@ parameter-sharing trick. It is:
 1. **Give the tiny model cheap local context directly** — learned embeddings of
    the previous 3 tokens (a neural n-gram input feature). It adds 6.3% params
    and almost no compute, but cuts test BPC from **3.837 to 2.976** at the same
-   steps with tuned AdamW, and from **3.351 to 2.512** with Muon/Nesterov.
+   steps with tuned AdamW, and from **3.351 to 2.565** with Muon/Nesterov.
 2. **Tune the optimizer properly and use orthogonalized updates for hidden
    matrices** — AdamW at `1e-3` instead of the historical `3e-4` is almost free
    and cuts BPC from **3.837 to 3.488**. Adding Muon + Nesterov on the 2D hidden
    weights pushes plain GPT to **3.351** and the local-feature model to
-   **2.512**. Muon's CPU optimizer overhead is real at this scale; the gain is
+   **2.565**. Muon's CPU optimizer overhead is real at this scale; the gain is
    in sample efficiency, not always wall-clock.
 3. **Use the cheap n-gram model as a training-time teacher, not as an inference
    prior** — soft-target distillation from a 0.8s n-gram fit improves the pure
-   transformer, and lifts the best model from **2.512 to 2.396** (paired
-   improvement **−0.116 ± 0.007 BPC** across three seeds). The final model is a
-   standalone neural model; the teacher is not needed at inference.
+   transformer, and lifts the local-feature model from **2.565 to 2.456**
+   (paired improvement **−0.109 ± 0.016 BPC** across three seeds). The final
+   model is a standalone neural model; the teacher is not needed at inference.
 
-The combined model reaches the baseline's final validation quality at roughly
-**50 steps / ~1.8s** instead of **150 steps / ~5.3s**, and ends far better.
+The cheapest model reaches the baseline's final validation quality at roughly
+**50 steps / ~1.5s** instead of **150 steps / ~4.6s**, and ends far better.
+Follow-up: the attention-free follow-up in
+[`docs/non-transformer-research.md`](non-transformer-research.md) shows that a
+159k-param no-attention local MLP with the same ideas reaches **2.4184 ± 0.0278**
+and trains in about half the wall time.
 
 ## Three-seed confirmation
 
@@ -42,15 +46,15 @@ signal.
 
 | variant | params | test BPC | Δ vs GPT-4L | train tok/s |
 | --- | ---: | ---: | ---: | ---: |
-| `gpt` (AdamW 3e-4) | 212,672 | 3.8367 ± 0.0157 | — | 28,817 |
-| `adam-1e3` | 212,672 | 3.4879 ± 0.0154 | −0.3488 ± 0.0113 | 26,325 |
+| `gpt` (AdamW 3e-4) | 212,672 | 3.8367 ± 0.0157 | — | 31,489 |
+| `adam-1e3` | 212,672 | 3.4879 ± 0.0154 | −0.3488 ± 0.0113 | 30,815 |
 | `gpt-wide66-adam1e3` (param control) | 225,654 | 3.4775 ± 0.0181 | −0.3591 ± 0.0132 | 30,069 |
 | `muon-nest` + AdamW 1e-3 | 212,672 | 3.3507 ± 0.0145 | −0.4859 ± 0.0173 | 25,276 |
 | `muon-nest-gpt-wide66` (param control) | 225,654 | 3.3459 ± 0.0185 | −0.4908 ± 0.0173 | 24,789 |
 | `local-bigram` (history 1, Adam 1e-3) | 217,152 | 3.1187 ± 0.0304 | −0.7180 ± 0.0159 | 32,762 |
-| `local-hist3` (history 3, Adam 1e-3) | 226,112 | 2.9757 ± 0.0252 | −0.8610 ± 0.0105 | 28,023 |
-| `muon-nest-local-hist3` | 226,112 | 2.5119 ± 0.0249 | −1.3248 ± 0.0251 | 21,441 |
-| `muon-nest-local-hist3` + n-gram distill | 226,112 | **2.3961 ± 0.0271** | **−1.4406 ± 0.0228** | 23,112 |
+| `local-hist3` (history 3, Adam 1e-3) | 226,112 | 2.9757 ± 0.0252 | −0.8610 ± 0.0105 | 31,054 |
+| `muon-nest-local-hist3` | 226,112 | 2.5646 ± 0.0300 | −1.2720 ± 0.0272 | 24,477 |
+| `muon-nest-local-hist3` + n-gram distill | 226,112 | **2.4558 ± 0.0201** | **−1.3809 ± 0.0261** | 20,678 |
 
 The parameter-matched controls matter. A dense GPT with 225.7k params
 (`gpt-wide66`) is essentially no better than the 212.7k baseline (3.4775 vs
@@ -59,8 +63,8 @@ gain is architectural/inductive, not simply extra capacity.
 
 The deepest ablation is the history length. With AdamW 1e-3 on seed 1337:
 history 1 = 3.128, history 2 = 3.034, history 3 = 2.986, history 4 = 3.031,
-history 5 = 2.989. With Muon-Nesterov: history 1 = 2.836, history 2 = 2.561,
-history 3 = 2.488, history 4 = 2.512, history 5 = 2.523. **Three previous-token
+history 5 = 2.989. With Muon-Nesterov: history 1 = 2.865, history 2 = 2.614,
+history 3 = 2.540, history 4 = 2.563, history 5 = 2.561. **Three previous-token
 embeddings is the sweet spot**; more is not better at this budget.
 
 ## What was tried
@@ -79,8 +83,11 @@ x_t = wte(tok_t) + wpe(t) + sum_{k=1..h} prev_embed[k](tok_{t-k})
 with a special start token for positions before the window. `history=1` is a
 learned bigram feature; `history=3` gives direct access to a 4-token local
 window. This is not a fixed n-gram prior: the tables are trained by gradient
-descent with the rest of the model. It is also not attention replacement — the
-transformer blocks are unchanged.
+descent with the rest of the model. In this transformer variant it is not an
+attention replacement — the transformer blocks are unchanged; the follow-up in
+[`docs/non-transformer-research.md`](non-transformer-research.md) removes
+attention and shows that the local history alone carries most of the signal at
+this scale.
 
 Why it helps: at 0.2M params and 150 steps, attention spends much of its
 capacity rediscovering local character transitions. The history embeddings
@@ -185,12 +192,12 @@ and there is no double-counting at test time.
 | `muon` (non-Nesterov) on GPT | 0 | 3.4150 |
 | `muon-nest` on GPT | 0 | 3.3711 |
 | `muon` + n-gram distill (non-Nesterov) | 0.5 | 3.3785 |
-| `muon-nest-local-hist3` | 0 | 2.4877 |
-| `muon-nest-local-hist3` + distill | 0.5 | 2.4145 |
-| `muon-nest-local-hist3` + distill | 1.0 | **2.3778** |
+| `muon-nest-local-hist3` | 0 | 2.5400 |
+| `muon-nest-local-hist3` + distill | 0.5 | 2.4761 |
+| `muon-nest-local-hist3` + distill | 1.0 | **2.4304** |
 
 Three-seed paired confirmation of the last row versus `muon-nest-local-hist3`
-(no distill): **−0.1159 ± 0.0072 BPC**, i.e. 2.3961 versus 2.5119 absolute.
+(no distill): **−0.1088 ± 0.0155 BPC**, i.e. 2.4558 versus 2.5646 absolute.
 The teacher is fit on train tokens only and is used only during training; the
 deployed model is the standalone transformer. The prior table for fast batching
 is 49 MiB for the train split (21k unique contexts, 55k count entries); the
@@ -269,18 +276,23 @@ From the three-seed histories (mean validation BPC at each evaluation point):
 
 | variant | step 50 | step 100 | step 149 | final test |
 | --- | ---: | ---: | ---: | ---: |
-| `gpt` | 4.679 @ 1.96s | 4.169 @ 3.63s | 3.891 @ 5.29s | 3.837 |
-| `adam-1e3` | 3.937 @ 2.05s | 3.645 @ 4.07s | 3.559 @ 5.93s | 3.488 |
-| `local-hist3` | 3.840 @ 1.88s | 3.293 @ 3.60s | 3.047 @ 5.36s | 2.976 |
-| `muon-nest-local-hist3` | 3.700 @ 2.36s | 2.886 @ 4.61s | 2.567 @ 6.79s | 2.512 |
-| `muon-nest-local-hist3` + distill | 3.633 @ 2.20s | 2.762 @ 4.30s | 2.437 @ 6.48s | **2.396** |
+| `gpt` | 4.679 @ 1.50s | 4.169 @ 3.04s | 3.891 @ 4.58s | 3.837 |
+| `adam-1e3` | 3.937 @ 1.68s | 3.645 @ 3.40s | 3.559 @ 5.02s | 3.488 |
+| `local-hist3` | 3.840 @ 1.86s | 3.293 @ 3.43s | 3.047 @ 5.12s | 2.976 |
+| `muon-nest-local-hist3` | 3.705 @ 2.11s | 2.937 @ 4.22s | 2.625 @ 6.42s | 2.565 |
+| `muon-nest-local-hist3` + distill | 3.648 @ 2.30s | 2.825 @ 4.59s | 2.496 @ 7.73s | **2.456** |
+| `muon-local-noattn-mlp` (attention-free) | 3.634 @ 1.33s | 2.893 @ 2.30s | 2.588 @ 3.33s | 2.534 |
+| `muon-distill-local-noattn-mlp` (attention-free) | 3.578 @ 1.18s | 2.788 @ 2.41s | 2.467 @ 3.52s | **2.418** |
+| `muon-nca` (50k params) | 3.975 @ 1.32s | 3.221 @ 2.51s | 2.835 @ 3.78s | 2.779 |
 
 `local-hist3` already beats the baseline's final validation quality by step 50
-(~1.9s versus ~5.3s), using roughly one-third of the training tokens. The
-Muon/distill stack trades a little wall-clock per step for much lower BPC at
-the same step count; on this CPU, high-LR AdamW + local history is the cheapest
-way to a given quality, while Muon + distillation is the best quality at a
-fixed step budget.
+(~1.9s versus ~4.6s), using roughly one-third of the training tokens. The
+attention-free MLP is faster still: it reaches 2.418 test BPC in 3.5s, already
+beating the baseline's final validation quality at 1.2s. On this CPU, high-LR
+AdamW + local history is the cheapest way to a given quality; Muon +
+distillation gives the best quality at a fixed step budget. See
+[`docs/non-transformer-research.md`](non-transformer-research.md) for the
+non-transformer follow-up.
 
 ## Reproduction
 
@@ -327,15 +339,18 @@ PYTHONPATH=. uv run python scripts/verify_research.py
 ## Files added
 
 - `src/local_gpt.py`: `LocalGPT` and `LocalConfig` (history embeddings, conv
-  branch, bigram logit bias).
+  branch, bigram logit bias, attention-free mode).
+- `src/local_ssm.py`: LRU/GLA recurrent models with local history embeddings.
+- `src/nca.py`: optional previous-token history embeddings for the cellular
+  automaton model.
 - `src/optim.py`: Muon optimizer and `build_muon_optimizers`.
 - `src/prior.py`: cached interpolated n-gram prior tables.
 - `src/value_residual.py`: ResFormer/SVFormer-style GPT variants.
 - `scripts/research_cheaper.py`: the tiny screening harness used above.
 - `scripts/verify_research.py`: checks prior parity, Muon steps, causality, and
   value-residual parameter counts.
-- Pipeline/bench/compare wiring for `--arch local`, `--arch value-residual`,
-  and `--optimizer muon`.
+- Pipeline/bench/compare wiring for `--arch local`, `--arch local-ssm`,
+  `--arch value-residual`, `--nca-history`, and `--optimizer muon`.
 
 ## Caveats and next experiments
 
@@ -355,6 +370,11 @@ PYTHONPATH=. uv run python scripts/verify_research.py
 - **Muon's CPU overhead.** At wider models/larger batches or on GPU, Muon's
   Newton-Schulz cost is amortised. This screen does not establish a wall-clock
   win at larger scale. Test NS steps 3 vs 5 and batched/compiled implementations.
+  Also note a fixed implementation detail: an early version of the Muon split
+  excluded only `wte`, `wpe`, and `lm_head` by name and accidentally applied
+  Muon to local-history embedding tables. `split_muon_parameters` now excludes
+  every `nn.Embedding`; all Muon+local numbers in this document are after that
+  fix (they are about 0.05 BPC worse than the buggy run, as expected).
 - **High-LR stability.** 1e-3/2e-3 was best at 150 steps; check longer horizons,
   warmup, and cosine decay. A high LR that wins early can diverge later.
 - **No inference-speed claim for local embeddings.** History embeddings add a

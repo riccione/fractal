@@ -315,18 +315,27 @@ uv run python -m src.pipeline \
 
 `--local-mode conv --local-conv-kernel 5` adds a gated causal depthwise conv
 branch, `--local-mode both` uses both, and `--local-bigram-bias` adds a learned
-previous-token logit bias. `--optimizer muon` applies Newton-Schulz
-orthogonalized momentum to hidden 2D matrices while keeping embeddings, the
-output head, and 1D parameters on AdamW. `--muon-nesterov`, `--muon-lr`, and
-`--muon-ns-steps` control it.
+previous-token logit bias. `--local-no-attention` removes attention from the
+local blocks, leaving an attention-free local MLP. `--arch local-ssm` combines
+LRU/GLA recurrence with the same local history embeddings. `--optimizer muon`
+applies Newton-Schulz orthogonalized momentum to hidden 2D matrices while
+keeping embeddings, the output head, and 1D parameters on AdamW.
+`--muon-nesterov`, `--muon-lr`, and `--muon-ns-steps` control it. `--arch nca`
+also accepts `--nca-history` for previous-token embeddings.
 
 In the 260-story/150-step three-seed screen, GPT with AdamW 3e-4 scored
 3.837 test BPC; AdamW 1e-3 scored 3.488; `local-hist3` with AdamW 1e-3 scored
-2.976; `local-hist3` with Muon-Nesterov scored 2.512; and adding training-time
-n-gram soft-target distillation in the research harness reached 2.396. The
-final distilled model is standalone at inference. Full methods, negatives, and
-caveats are in
-[`docs/cheaper-smarter-research.md`](docs/cheaper-smarter-research.md).
+2.976; `local-hist3` with Muon-Nesterov scored 2.565; and adding training-time
+n-gram soft-target distillation in the research harness reached 2.456. The
+final distilled model is standalone at inference.
+
+The non-transformer follow-up went further: an attention-free local MLP
+(`--arch local --local-no-attention --local-history 3`, 159k params) with Muon
+and distillation reached **2.418** and trained roughly twice as fast as the
+transformer, while NCA with only 50k params reached 2.779. Full methods,
+negatives, and caveats are in
+[`docs/cheaper-smarter-research.md`](docs/cheaper-smarter-research.md) and
+[`docs/non-transformer-research.md`](docs/non-transformer-research.md).
 
 ## Model
 
@@ -684,6 +693,7 @@ implementation-first experiments; no training results are claimed yet.
 | `lowrank` | `src/lowrank.py` | GPT with low-rank attention and MLP matrices |
 | `mod` | `src/mod.py` | per-layer top-k token routing (Mixture-of-Depths) |
 | `local` | `src/local_gpt.py` | GPT with learned previous-token embeddings or causal conv branches |
+| `local-ssm` | `src/local_ssm.py` | LRU/GLA recurrence with local history embeddings |
 | `value-residual` | `src/value_residual.py` | first-layer value residual or shared-value attention |
 | `byte-patch` | `src/patch_model.py` | fixed-patch byte-level BLT-lite compression probe |
 | `fractal` | `src/fractal.py` | two-level causal hierarchy with a shared transformer block |
@@ -713,7 +723,7 @@ The comparison runner accepts the new architectures:
 
 ```bash
 uv run python -m src.compare \
-  --variants lru gla recursive mor lowrank mod local value-residual fractal vsa nca mdlm \
+  --variants lru gla recursive mor lowrank mod local local-noattn local-lru-hist3 local-gla-hist3 value-residual fractal vsa nca mdlm \
   --seeds 1337
 ```
 
@@ -812,6 +822,7 @@ src/mor.py        shared-stack mixture-of-recursions
 src/lowrank.py    low-rank transformer
 src/mod.py        mixture-of-depths token routing
 src/local_gpt.py  local context embeddings / causal conv branches
+src/local_ssm.py  LRU/GLA recurrence with local history embeddings
 src/value_residual.py first-layer value residual attention
 src/optim.py      Muon optimizer
 src/prior.py      cached n-gram prior and distillation tables
