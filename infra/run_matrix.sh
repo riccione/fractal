@@ -11,7 +11,8 @@ PROFILE=""
 BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null || true)"
 BRANCH="${BRANCH:-main}"
 VARIANTS="gpt-sdpa fsm-la-chunk gpt-hybrid-1-1 gpt-hybrid-1-3 fsm-r \
-lru gla mdlm recursive mor lowrank mod local-hist3 muon-local-hist3 fractal vsa nca"
+lru gla mdlm recursive mor lowrank mod local-hist3 muon-local-hist3 \
+local-noattn muon-local-noattn fractal vsa nca"
 SEEDS="1337 1338 1339"
 THREADS=""
 STORIES="2000"
