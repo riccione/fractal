@@ -72,7 +72,11 @@ the small host may bottleneck data/eval work. A many-core CPU instance can be
 competitive for a 0.2M-parameter model.
 
 For Terraform-based CPU/GPU EC2 provisioning and automatic result download, see
-[`infra/README.md`](infra/README.md).
+[`infra/README.md`](infra/README.md). Before provisioning, you need AWS API
+credentials through the standard AWS credential chain (no AWS key is stored in
+this repo) plus an SSH key generated locally with `bash infra/keygen.sh`; see
+[`infra/README.md#aws-credentials-and-keys`](infra/README.md#aws-credentials-and-keys)
+for the exact requirements, IAM actions, quotas, and state-file notes.
 
 ## Data
 

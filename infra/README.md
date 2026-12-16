@@ -3,27 +3,166 @@
 Terraform provisions one EC2 instance for CPU or GPU experiments. A separate
 wrapper uploads the experiment runner over SSH, starts it, waits, and downloads
 the results. You can start and destroy the instance manually, or use
-`infra/run_matrix.sh` to apply, run the comparison matrix, download results,
-and destroy in one command.
+`infra/run_matrix.sh` to apply, run the selected experiment suite, download
+results, and destroy in one command.
 
 ## Prerequisites
 
 - Terraform >= 1.5
-- AWS credentials with EC2 permissions
-- An SSH client
+- AWS API credentials for EC2 (see below)
+- An SSH client (`ssh`, `scp`, and `ssh-keygen`)
+- AWS CLI v2 (optional; used by the credential setup/verification examples)
 - GPU profile only: g4dn service quota in the selected region
 - A git remote for this repository
 
-## 1. Generate the SSH key once
+## AWS credentials and keys
+
+Two different kinds of keys are involved. Neither belongs in the repository.
+
+### 1. AWS API credentials (for Terraform and AWS CLI)
+
+Terraform uses the standard AWS SDK credential chain. Configure credentials in
+one of these ways:
+
+**Local IAM user (development only):**
+
+```bash
+aws configure --profile fractal
+export AWS_PROFILE=fractal
+```
+
+This writes the access key and secret to `~/.aws/credentials` and the default
+region to `~/.aws/config`.
+
+**IAM Identity Center / SSO:**
+
+```bash
+aws configure sso
+aws sso login --profile fractal
+export AWS_PROFILE=fractal
+```
+
+**Temporary role credentials or CI:** set `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, and (when present) `AWS_SESSION_TOKEN` in the
+environment, and optionally `AWS_REGION`. An EC2 instance role or CloudShell
+session also works without any key files.
+
+Verify the identity before running Terraform:
+
+```bash
+aws sts get-caller-identity
+```
+
+The credentials need EC2 permissions in the region set by `var.region`
+(default `us-east-1`). Do not put AWS keys in `*.tfvars`, Terraform files,
+git URLs, or READMEs. `infra/keys/` and Terraform state are already ignored by
+`.gitignore`.
+
+For a sandbox account, `AmazonEC2FullAccess` plus `sts:GetCallerIdentity` is
+sufficient; no IAM, S3, or DynamoDB permissions are required by this stack.
+A tighter least-privilege policy needs at least:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "ec2:ImportKeyPair",
+        "ec2:CreateKeyPair",
+        "ec2:DeleteKeyPair",
+        "ec2:CreateSecurityGroup",
+        "ec2:DeleteSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:RunInstances",
+        "ec2:TerminateInstances",
+        "ec2:CreateTags",
+        "ec2:DeleteTags",
+        "ec2:CreateVolume",
+        "ec2:DeleteVolume",
+        "ec2:AttachVolume",
+        "ec2:DetachVolume",
+        "sts:GetCallerIdentity"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+If `terraform plan` or `apply` reports an `AccessDenied` for another EC2
+action (provider versions occasionally refresh extra attributes), add that
+action or use broader EC2 permissions for the account.
+
+Before provisioning, check in the chosen region:
+
+- **Quota:** `c7i.4xlarge` uses standard On-Demand vCPU quota; `g4dn.xlarge`
+  needs On-Demand G/VT quota (new accounts often start at zero—request an
+  increase via Service Quotas before running the GPU profile).
+- **Networking:** the config uses the account's default VPC and a public IP;
+  if there is no default VPC, set `subnet_id` (and adapt the VPC lookup). The
+  instance needs outbound internet for GitHub, PyPI/uv, PyTorch/CUDA wheels,
+  and the TinyStories download.
+- **SSH access:** leave `allowed_cidr` empty to auto-detect your current public
+  IP via `https://checkip.amazonaws.com`, or set e.g.
+  `-var 'allowed_cidr=203.0.113.10/32'`. Port 22 is restricted to that CIDR.
+
+Useful variables are in `infra/terraform/variables.tf`:
+`region`, `gpu`, `instance_type`, `ami_id`, `root_volume_gb`, `name_prefix`,
+`allowed_cidr`, `subnet_id`, `public_key_path`, and `ssh_user`. The checked-in
+`cpu.tfvars` and `gpu.tfvars` contain only non-secret sizing defaults.
+
+Terraform uses a local state file (`infra/terraform/terraform.tfstate`,
+ignored by git). No S3 bucket or DynamoDB lock table is required. Keep the
+state file until the instance is destroyed; deleting it while resources exist
+loses Terraform's tracking of the instance. `run_matrix.sh` applies and then
+destroys with the same local state.
+
+You can check configuration without creating infrastructure:
+
+```bash
+cd infra/terraform
+terraform init -input=false
+terraform validate
+terraform plan -var-file=cpu.tfvars
+```
+
+`terraform plan` reads AWS state but does not provision resources. Do not run
+`terraform apply` until you intend to create a billable instance.
+`run_matrix.sh` also supports `--dry-run` to print its commands without
+provisioning.
+
+### 2. EC2 SSH key pair (for logging into the instance)
+
+This is separate from AWS API credentials. Generate a local Ed25519 key pair
+once:
 
 ```bash
 bash infra/keygen.sh
 ```
 
-This creates `infra/keys/fractal_aws` and `.pub`. The private key stays local.
-The public key is registered with EC2 by Terraform.
+It writes:
 
-## 2. Start an instance
+- `infra/keys/fractal_aws` — private key, stays local and is git-ignored;
+- `infra/keys/fractal_aws.pub` — public key, registered as an EC2 key pair by
+  Terraform.
+
+You do **not** need to create or download a `.pem` key pair in the AWS console.
+`run_remote.sh` and `run_matrix.sh` use the local private key over SSH. Never
+commit `infra/keys/`.
+
+### 3. Optional non-AWS credentials
+
+If the repository is private, the instance needs a GitHub credential to clone
+it: pass a short-lived `GIT_TOKEN=...` environment variable or
+`--git-ssh-key PATH` to `run_remote.sh`/`run_matrix.sh`. This is separate from
+AWS credentials. For the GPU profile, `CUDA_INDEX` optionally overrides the
+PyTorch CUDA wheel index and is just a URL, not a key.
+
+## Start an instance
 
 From the repository root:
 
@@ -47,19 +186,20 @@ Defaults:
 - Root volume: 50 GB CPU / 80 GB GPU, encrypted gp3
 - SSH: port 22 from your current public IP only
 
-Override region/AMI/network if needed:
+Override region/CIDR/AMI/subnet if needed:
 
 ```bash
 terraform apply \
   -var-file=gpu.tfvars \
   -var 'region=us-west-2' \
-  -var 'allowed_cidr=203.0.113.10/32'
+  -var 'allowed_cidr=203.0.113.10/32' \
+  -var 'ami_id=ami-0123456789abcdef0'
 ```
 
 The default VPC is used. If the account has no default VPC, set `subnet_id` to
 a subnet in the default VPC or adapt `main.tf`.
 
-## 3. Run experiments and download results
+## Run experiments and download results
 
 From the repository root:
 
@@ -124,9 +264,12 @@ infra/results/<timestamp>-<profile>/
 
 ### Repository and branch
 
-By default, `run_remote.sh` converts `git remote get-url origin` to HTTPS and
-uses branch `main`. `run_matrix.sh` defaults to the current local branch, which
-is usually what you want while developing. Override with:
+By default, `run_remote.sh` uses `git remote get-url origin` (converting a
+GitHub SSH URL to HTTPS) and branch `main`. `run_matrix.sh` defaults to the
+current local branch, which is usually what you want while developing. The
+chosen branch must exist on the remote because the EC2 instance clones it from
+GitHub—push your branch before running (or pass `--branch` for a pushed
+branch). Override with:
 
 ```bash
 ./infra/run_remote.sh \
@@ -155,10 +298,10 @@ Do not pass tokens in the URL; they can end up in logs.
 
 | Name | What it runs |
 | --- | --- |
-| `smoke` | One short FSM-LA run with eval/bench, plus `verify_research.py`, `smoke_models.py`, and `src.parity` |
-| `phase1` | GPT 2k/4.2k steps and FSM-LA 2k/4.2k steps, seed 1337 |
-| `k_sweep` | FSM-LA K=2, 3, 6 at 2k steps |
-| `data` | 30 MB slice, 20k stories, 5k steps, GPT and FSM-LA |
+| `smoke` | Per seed: one short FSM-LA run with eval/bench, plus `verify_research.py`, `smoke_models.py`, and `src.parity` |
+| `phase1` | Per seed: GPT 2k/4.2k steps and FSM-LA 2k/4.2k steps |
+| `k_sweep` | Per seed: FSM-LA K=2, 3, 6 at 2k steps |
+| `data` | 30 MB slice, up to 20k stories (10k if the slice is smaller), 5k steps, GPT and FSM-LA, per seed |
 | `matrix` | `src.compare` across the curated full variant set, with eval, benchmarks, and probes |
 | `research` | `scripts/research_cheaper.py` across research-only variants (local context, Muon, prior/distillation, EMA, value residuals, non-transformers) |
 | `all` | `smoke`, `phase1`, `k_sweep`, `data`, `matrix`, and `research` |
@@ -190,10 +333,10 @@ Use `--research-variants` to select a subset:
   --stories 2000 --steps 2000
 ```
 
-The matrix/experiment writers produce `compare_*.json`, `compare_*.md`,
-per-run eval reports, benchmark reports, probe JSON files
-(`reports/<variant>_s<seed>_probes.json`), checkpoints, and for the research
-suite `research_*.json`/`.md` under the run's `out/` directory.
+`matrix` writes `compare_*.json`/`.md`, per-run eval reports, benchmark reports,
+probe JSON files (`reports/<variant>_s<seed>_probes.json`), and checkpoints.
+`research` writes `research_*.json`/`.md` (it does not save checkpoints or run
+benchmarks/probes). All are written under the run's `out/` directory.
 
 Run everything in one go:
 
@@ -246,13 +389,17 @@ For BPE:
 The checkpoint stores the tokenizer state, so `evaluate`, `bench`, and
 `probes` work without rebuilding it.
 
-For Token Superposition Training:
+For Token Superposition Training, note that `--data-unit bags` is only
+supported for `gpt`, `fsm-la`, `gpt-hybrid`, `lru`, `gla`, `recursive`,
+`fractal`, and `nca`. Pass a compatible subset rather than the full matrix
+default:
 
 ```bash
 ./infra/run_matrix.sh \
   --profile cpu --threads 8 \
   --tokenizer unicode \
   --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --variants "gpt-sdpa fsm-la-chunk lru gla recursive-2x2 fractal nca" \
   --seeds "1337 1338 1339" \
   --target-bpc 1.8
 ```
@@ -269,7 +416,7 @@ CPU. The default `--max-wait` is 43200 seconds (12 hours); use `--max-wait` to
 adjust. `research` is char/token-only; for BPE/byte tokenizers use `matrix` or
 the individual `phase1`/`k_sweep`/`data` suites.
 
-## 4. Destroy the instance
+## Destroy the instance
 
 `run_matrix.sh` destroys the instance automatically after downloading results
 unless `--keep` is set. `run_remote.sh --destroy` does the same for a manual
@@ -280,7 +427,12 @@ cd infra/terraform
 terraform destroy -var-file=cpu.tfvars
 ```
 
-Use the same tfvars file/region/variables used for apply.
+Use the same tfvars file/region/variables used for apply. For example:
+
+```bash
+cd infra/terraform
+terraform destroy -var-file=gpu.tfvars -var 'region=us-west-2'
+```
 
 ## How it works
 
