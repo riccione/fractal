@@ -140,6 +140,25 @@ def configs() -> dict[str, dict[str, Any]]:
             "capacity": 0.5,
             "first_layer_dense": True,
         },
+        "local": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 2,
+            "n_head": 4,
+            "n_embd": 16,
+            "local_mode": "both",
+            "conv_kernel": 3,
+            "bigram_bias": True,
+            "history": 2,
+        },
+        "value-residual": {
+            "vocab_size": 20,
+            "block_size": 32,
+            "n_layer": 2,
+            "n_head": 4,
+            "n_embd": 16,
+            "mode": "residual",
+        },
     }
 
 
