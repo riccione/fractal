@@ -94,16 +94,26 @@ class Muon(torch.optim.Optimizer):
 def split_muon_parameters(
     model: nn.Module,
 ) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
-    """Split trainable params into Muon-eligible 2D weights and the rest."""
+    """Split trainable params into Muon-eligible 2D weights and the rest.
+
+    Embedding tables (including tied output heads) stay on AdamW; applying
+    orthogonalized momentum to embedding rows is not standard Muon.
+    """
+    embedding_ids = {
+        id(parameter)
+        for module in model.modules()
+        if isinstance(module, nn.Embedding)
+        for parameter in module.parameters()
+    }
     muon: list[nn.Parameter] = []
     other: list[nn.Parameter] = []
-    for name, parameter in model.named_parameters():
+    for _name, parameter in model.named_parameters():
         if not parameter.requires_grad:
             continue
-        excluded = (
-            name.endswith(("wte.weight", "wpe.weight", "lm_head.weight"))
-        )
-        if parameter.ndim == 2 and not excluded:
+        if (
+            parameter.ndim == 2
+            and id(parameter) not in embedding_ids
+        ):
             muon.append(parameter)
         else:
             other.append(parameter)
