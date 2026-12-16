@@ -3,14 +3,15 @@
 Terraform provisions one EC2 instance for CPU or GPU experiments. A separate
 wrapper uploads the experiment runner over SSH, starts it, waits, and downloads
 the results. You can start and destroy the instance manually, or use
-`infra/run_matrix.sh` to apply, run the comparison matrix, download results,
-and destroy in one command.
+`infra/run_matrix.sh` to apply, run the selected experiment suite, download
+results, and destroy in one command.
 
 ## Prerequisites
 
 - Terraform >= 1.5
 - AWS API credentials for EC2 (see below)
-- An SSH client
+- An SSH client (`ssh`, `scp`, and `ssh-keygen`)
+- AWS CLI v2 (optional; used by the credential setup/verification examples)
 - GPU profile only: g4dn service quota in the selected region
 - A git remote for this repository
 
@@ -57,7 +58,7 @@ The credentials need EC2 permissions in the region set by `var.region`
 git URLs, or READMEs. `infra/keys/` and Terraform state are already ignored by
 `.gitignore`.
 
-For a sandbox account the AWS managed `AmazonEC2FullAccess` policy is
+For a sandbox account, `AmazonEC2FullAccess` plus `sts:GetCallerIdentity` is
 sufficient; no IAM, S3, or DynamoDB permissions are required by this stack.
 A tighter least-privilege policy needs at least:
 
@@ -69,6 +70,7 @@ A tighter least-privilege policy needs at least:
       "Effect": "Allow",
       "Action": [
         "ec2:Describe*",
+        "ec2:ImportKeyPair",
         "ec2:CreateKeyPair",
         "ec2:DeleteKeyPair",
         "ec2:CreateSecurityGroup",
@@ -129,8 +131,9 @@ terraform plan -var-file=cpu.tfvars
 ```
 
 `terraform plan` reads AWS state but does not provision resources. Do not run
-`terraform apply` until you intend to create a billable instance. The wrapper
-scripts also support `--dry-run` to print their commands without provisioning.
+`terraform apply` until you intend to create a billable instance.
+`run_matrix.sh` also supports `--dry-run` to print its commands without
+provisioning.
 
 ### 2. EC2 SSH key pair (for logging into the instance)
 
@@ -159,16 +162,7 @@ it: pass a short-lived `GIT_TOKEN=...` environment variable or
 AWS credentials. For the GPU profile, `CUDA_INDEX` optionally overrides the
 PyTorch CUDA wheel index and is just a URL, not a key.
 
-## 1. Generate the SSH key once
-
-```bash
-bash infra/keygen.sh
-```
-
-This creates `infra/keys/fractal_aws` and `.pub`. The private key stays local.
-The public key is registered with EC2 by Terraform.
-
-## 2. Start an instance
+## Start an instance
 
 From the repository root:
 
@@ -192,19 +186,20 @@ Defaults:
 - Root volume: 50 GB CPU / 80 GB GPU, encrypted gp3
 - SSH: port 22 from your current public IP only
 
-Override region/AMI/network if needed:
+Override region/CIDR/AMI/subnet if needed:
 
 ```bash
 terraform apply \
   -var-file=gpu.tfvars \
   -var 'region=us-west-2' \
-  -var 'allowed_cidr=203.0.113.10/32'
+  -var 'allowed_cidr=203.0.113.10/32' \
+  -var 'ami_id=ami-0123456789abcdef0'
 ```
 
 The default VPC is used. If the account has no default VPC, set `subnet_id` to
 a subnet in the default VPC or adapt `main.tf`.
 
-## 3. Run experiments and download results
+## Run experiments and download results
 
 From the repository root:
 
@@ -269,9 +264,12 @@ infra/results/<timestamp>-<profile>/
 
 ### Repository and branch
 
-By default, `run_remote.sh` converts `git remote get-url origin` to HTTPS and
-uses branch `main`. `run_matrix.sh` defaults to the current local branch, which
-is usually what you want while developing. Override with:
+By default, `run_remote.sh` uses `git remote get-url origin` (converting a
+GitHub SSH URL to HTTPS) and branch `main`. `run_matrix.sh` defaults to the
+current local branch, which is usually what you want while developing. The
+chosen branch must exist on the remote because the EC2 instance clones it from
+GitHub—push your branch before running (or pass `--branch` for a pushed
+branch). Override with:
 
 ```bash
 ./infra/run_remote.sh \
@@ -300,10 +298,10 @@ Do not pass tokens in the URL; they can end up in logs.
 
 | Name | What it runs |
 | --- | --- |
-| `smoke` | One short FSM-LA run with eval/bench, plus `verify_research.py`, `smoke_models.py`, and `src.parity` |
-| `phase1` | GPT 2k/4.2k steps and FSM-LA 2k/4.2k steps, seed 1337 |
-| `k_sweep` | FSM-LA K=2, 3, 6 at 2k steps |
-| `data` | 30 MB slice, 20k stories, 5k steps, GPT and FSM-LA |
+| `smoke` | Per seed: one short FSM-LA run with eval/bench, plus `verify_research.py`, `smoke_models.py`, and `src.parity` |
+| `phase1` | Per seed: GPT 2k/4.2k steps and FSM-LA 2k/4.2k steps |
+| `k_sweep` | Per seed: FSM-LA K=2, 3, 6 at 2k steps |
+| `data` | 30 MB slice, up to 20k stories (10k if the slice is smaller), 5k steps, GPT and FSM-LA, per seed |
 | `matrix` | `src.compare` across the curated full variant set, with eval, benchmarks, and probes |
 | `research` | `scripts/research_cheaper.py` across research-only variants (local context, Muon, prior/distillation, EMA, value residuals, non-transformers) |
 | `all` | `smoke`, `phase1`, `k_sweep`, `data`, `matrix`, and `research` |
@@ -335,10 +333,10 @@ Use `--research-variants` to select a subset:
   --stories 2000 --steps 2000
 ```
 
-The matrix/experiment writers produce `compare_*.json`, `compare_*.md`,
-per-run eval reports, benchmark reports, probe JSON files
-(`reports/<variant>_s<seed>_probes.json`), checkpoints, and for the research
-suite `research_*.json`/`.md` under the run's `out/` directory.
+`matrix` writes `compare_*.json`/`.md`, per-run eval reports, benchmark reports,
+probe JSON files (`reports/<variant>_s<seed>_probes.json`), and checkpoints.
+`research` writes `research_*.json`/`.md` (it does not save checkpoints or run
+benchmarks/probes). All are written under the run's `out/` directory.
 
 Run everything in one go:
 
@@ -391,13 +389,17 @@ For BPE:
 The checkpoint stores the tokenizer state, so `evaluate`, `bench`, and
 `probes` work without rebuilding it.
 
-For Token Superposition Training:
+For Token Superposition Training, note that `--data-unit bags` is only
+supported for `gpt`, `fsm-la`, `gpt-hybrid`, `lru`, `gla`, `recursive`,
+`fractal`, and `nca`. Pass a compatible subset rather than the full matrix
+default:
 
 ```bash
 ./infra/run_matrix.sh \
   --profile cpu --threads 8 \
   --tokenizer unicode \
   --data-unit bags --bag-size 4 --bag-ratio 0.3 \
+  --variants "gpt-sdpa fsm-la-chunk lru gla recursive-2x2 fractal nca" \
   --seeds "1337 1338 1339" \
   --target-bpc 1.8
 ```
@@ -414,7 +416,7 @@ CPU. The default `--max-wait` is 43200 seconds (12 hours); use `--max-wait` to
 adjust. `research` is char/token-only; for BPE/byte tokenizers use `matrix` or
 the individual `phase1`/`k_sweep`/`data` suites.
 
-## 4. Destroy the instance
+## Destroy the instance
 
 `run_matrix.sh` destroys the instance automatically after downloading results
 unless `--keep` is set. `run_remote.sh --destroy` does the same for a manual
@@ -425,7 +427,12 @@ cd infra/terraform
 terraform destroy -var-file=cpu.tfvars
 ```
 
-Use the same tfvars file/region/variables used for apply.
+Use the same tfvars file/region/variables used for apply. For example:
+
+```bash
+cd infra/terraform
+terraform destroy -var-file=gpu.tfvars -var 'region=us-west-2'
+```
 
 ## How it works
 
